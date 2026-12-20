@@ -97,8 +97,11 @@ export function SwingPlayer({
   const projected = analysis.ballDetected === false;
   const club = analysis.club && analysis.club.coverage > 0 ? analysis.club : null;
   // Shaft line: from the hands along the nearest tracked shaft direction.
+  // The shaft is most reliable at address and from the top through the finish; mid-backswing it is
+  // often edge-on or lost against the background, so it is not drawn there.
+  const shaftShown = (time: number) => time <= analysis.phases.takeaway + 0.05 || time >= analysis.phases.top - 0.05;
   const shaftLine = (() => {
-    if (!club || !layers.club) return null;
+    if (!club || !layers.club || !shaftShown(t)) return null;
     const lm = poseAt(analysis.frames, t);
     if (!lm) return null;
     let best: { t: number; angle: number | null } | null = null;

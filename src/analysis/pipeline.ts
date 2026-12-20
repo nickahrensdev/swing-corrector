@@ -102,7 +102,7 @@ export async function analyzeRecord(client: AnalyzerClient, rec: SwingRecord, st
     } else {
       status('Looking for the club', 0);
       try {
-        const shaft = await trackClub(client, analysis, rec.setup, (p) => status('Looking for the club', p));
+        const shaft = await trackClub(client, analysis, rec.setup, (p) => status('Looking for the club', p), ball?.address ?? null);
         if (shaft === 'not-found') analysis = { ...analysis, clubSkipped: 'not-found' };
         else if (shaft) analysis = analyzeSwing({ ...base, ball, shaft });
       } catch {
@@ -130,7 +130,13 @@ export async function analyzeRecord(client: AnalyzerClient, rec: SwingRecord, st
  * Samples the shaft around the hands: every frame the video has between the top and just after
  * impact (up to 240 per second, so slow-motion clips help), and 30 per second elsewhere.
  */
-async function trackClub(client: AnalyzerClient, a: SwingAnalysis, setup: SwingSetup, onProgress: (p: number) => void) {
+async function trackClub(
+  client: AnalyzerClient,
+  a: SwingAnalysis,
+  setup: SwingSetup,
+  onProgress: (p: number) => void,
+  ballAt: { x: number; y: number } | null,
+) {
   const { address, top, impact, finish } = a.phases;
   const fastStart = top - 0.05;
   const fastEnd = impact + 0.08;
@@ -139,7 +145,7 @@ async function trackClub(client: AnalyzerClient, a: SwingAnalysis, setup: SwingS
   for (let t = fastStart; t <= fastEnd; t += 1 / 240) times.push({ t, unique: true });
   for (let t = fastEnd + 1 / 30; t <= finish; t += 1 / 30) times.push({ t, unique: false });
 
-  const samples: { t: number; hx: number; hy: number; unique: boolean; exclude: Exclusion[] }[] = [];
+  const samples: { t: number; hx: number; hy: number; fx: number; fy: number; unique: boolean; exclude: Exclusion[] }[] = [];
   for (const { t, unique } of times) {
     const lm = poseAt(a.frames, t);
     if (!lm) continue;
@@ -157,19 +163,37 @@ async function trackClub(client: AnalyzerClient, a: SwingAnalysis, setup: SwingS
     const exclude: Exclusion[] = parts
       .filter(([k]) => lm[k].v > 0.3 && Math.hypot((lm[k].x - hx) * a.width, (lm[k].y - hy) * a.height) < reachPx)
       .map(([k, deg]) => ({ a: Math.atan2((lm[k].y - hy) * a.height, (lm[k].x - hx) * a.width), deg }));
-    samples.push({ t, hx, hy, unique, exclude });
+    // Feet midpoint: the ball keeps its place relative to the feet even when a handheld camera moves.
+    const fx = (lm[LM.leftAnkle].x + lm[LM.rightAnkle].x) / 2;
+    const fy = (lm[LM.leftAnkle].y + lm[LM.rightAnkle].y) / 2;
+    samples.push({ t, hx, hy, fx, fy, unique, exclude });
   }
   if (samples.length < 10) return null;
   const lengthPx = Math.max(10, (club(setup.club).lengthM - 0.15) * a.pxPerM);
   const res = await client.shaft({ frames: samples.map(({ t, hx, hy, unique }) => ({ t, hx, hy, unique })), lengthPx }, onProgress);
-  const byT = new Map(samples.map((s) => [s.t, s.exclude]));
-  // At address and at impact the club head is below the hands, so only look downward then.
-  const down: [number, number] = [(40 * Math.PI) / 180, (140 * Math.PI) / 180];
-  const mustPointDown = (t: number) => t <= a.phases.takeaway + 0.03 || Math.abs(t - a.phases.impact) <= 0.04;
+  const byT = new Map(samples.map((s) => [s.t, s]));
+  // At address and at impact the club head sits at the ball, below the hands. With the ball found,
+  // the shaft must point at it (within 15 degrees); otherwise it must at least point downward.
+  const deg = Math.PI / 180;
+  const feetAtAddress = poseAt(a.frames, a.phases.address);
+  const f0 = feetAtAddress
+    ? { x: (feetAtAddress[LM.leftAnkle].x + feetAtAddress[LM.rightAnkle].x) / 2, y: (feetAtAddress[LM.leftAnkle].y + feetAtAddress[LM.rightAnkle].y) / 2 }
+    : null;
+  const anchored = (t: number): [number, number] | null => {
+    const s = byT.get(t);
+    if (!s) return null;
+    if (!(t <= a.phases.takeaway + 0.03 || Math.abs(t - a.phases.impact) <= 0.04)) return null;
+    if (!ballAt || !f0) return [40 * deg, 140 * deg];
+    const bx = ballAt.x + (s.fx - f0.x);
+    const by = ballAt.y + (s.fy - f0.y);
+    const dir = Math.atan2((by - s.hy) * a.height, (bx - s.hx) * a.width);
+    const wrap = (v: number) => ((v % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    return [wrap(dir - 15 * deg), wrap(dir + 15 * deg)];
+  };
   const track = trackShaft(
     res,
-    res.map((r) => byT.get(r.t) ?? []),
-    res.map((r) => (mustPointDown(r.t) ? down : null)),
+    res.map((r) => byT.get(r.t)?.exclude ?? []),
+    res.map((r) => anchored(r.t)),
   );
   // If the shaft wasn't clearly seen hanging down at address, the rest can't be trusted either.
   const setupFrames = track.frames.filter((f) => f.t <= a.phases.takeaway + 0.03);
@@ -197,11 +221,12 @@ function ballRequest(a: SwingAnalysis, setup: SwingSetup) {
     const trail = setup.handedness === 'right' ? lm[LM.rightShoulder] : lm[LM.leftShoulder];
     targetSign = Math.sign(lead.x - trail.x) || 1;
     if (faceOn) {
+      // Wide enough for a camera that is not quite square to the golfer; shoes are ruled out by size.
       roi = {
-        x0: Math.min(la.x, ra.x) - nx(0.35),
-        x1: Math.max(la.x, ra.x) + nx(0.35),
+        x0: Math.min(la.x, ra.x) - nx(0.8),
+        x1: Math.max(la.x, ra.x) + nx(0.8),
         y0: ground - ny(0.3),
-        y1: ground + ny(0.2),
+        y1: ground + ny(0.25),
       };
     } else {
       const hands = { x: (lm[LM.leftWrist].x + lm[LM.rightWrist].x) / 2 };

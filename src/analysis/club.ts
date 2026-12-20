@@ -105,6 +105,16 @@ export function trackShaft(
     const shift = denom < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (l - r)) / denom)) : 0;
     return { t: fr.t, angle: conf >= 0.55 ? (path[i] + shift) * BIN : null, conf };
   });
+  // Drop lone frames that jump far from both neighbors: those are other lines, not the shaft.
+  const diffDeg = (x: number, y: number) => Math.abs(((((x - y) * 180) / Math.PI + 540) % 360) - 180);
+  const angles = out.map((f) => f.angle);
+  for (let i = 1; i < out.length - 1; i++) {
+    const a = angles[i];
+    const p = angles[i - 1];
+    const q = angles[i + 1];
+    if (a === null || p === null || q === null) continue;
+    if (diffDeg(a, p) > 70 && diffDeg(a, q) > 70) out[i] = { ...out[i], angle: null };
+  }
   return { frames: out, coverage: out.filter((f) => f.angle !== null).length / n };
 }
 
