@@ -1,56 +1,61 @@
-# Welcome to your Expo app 👋
+# Swing Corrector
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A React Native (Expo) app that records a golf swing with your phone and breaks it down:
 
-## Get started
+- **Record or import** a swing. Prop the phone up, press record, walk to the ball and swing. Several swings in one recording are split up and each one is analyzed on its own.
+- **Slow-motion playback** at 1×, ½×, ¼× and 0.1×, frame-by-frame stepping, a scrubber, and jump buttons for address, top, impact and finish.
+- **Stick-figure overlay**: a pose skeleton (MediaPipe Pose, 33 keypoints) drawn on the video, lead side in green and trail side in blue, plus the path your hands take.
+- **Shot tracer** drawn on the video from the ball's position, using a modeled ball flight.
+- **Swing metrics**: tempo, backswing and downswing time, hand speed, shoulder and hip turn, X-factor, lead arm at the top, head movement, spine tilt and posture change, knee flex, hip sway and slide, finish balance (face-on), early extension (down the line).
+- **Ball metrics**: club speed, ball speed, smash factor, launch, spin, carry, total and peak height, plus a side-view flight chart.
+- **What to work on**: plain-language notes when a number is outside the usual range.
 
-1. Install dependencies
+Golf first; baseball is planned next.
 
-   ```bash
-   npm install
-   ```
+## What is measured and what is estimated
 
-2. Start the app
+Every number in the app is tagged **Measured** or **Estimated**.
 
-   ```bash
-   npx expo start
-   ```
+| | How | Reliability |
+|---|---|---|
+| Swing timing and tempo | Pose keypoints over time | Good at 60 fps; better with slow-motion video |
+| Angles (lead arm, spine, knee) | 2D keypoints | Good, but a 2D view of a 3D body. Camera angle matters |
+| Distances (head, hips) and hand speed | Keypoints, scaled from your height | Fair; a wrong height setting skews them |
+| Shoulder and hip turn, X-factor | How wide the shoulders/hips look on camera | Estimate |
+| Club speed | Hand speed times a club-length factor | Estimate (the club head is a blur at phone frame rates) |
+| Ball speed, launch | Club speed × typical smash factor, typical launch. If the ball is seen leaving in a face-on video, launch (and sometimes speed) are measured from it | Estimate unless marked Measured |
+| Spin | Typical for the club | Estimate; a phone camera cannot see spin |
+| Carry, total, apex, tracer | Ball-flight model (drag + lift), no wind, sea level, no side spin | Estimate |
 
-In the output, you'll find options to open the app in a
+A single phone camera can't measure club path, face angle, attack angle, spin or curve, so the tracer always flies straight.
+Filming in your phone's slow-motion mode (120 or 240 fps) and importing the clip gives much better timing and a better chance of seeing the ball.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Camera setup
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+- **Face-on**: 3 to 4 m (10 to 13 ft) in front of you, square to your chest, hip height.
+- **Down the line**: 3 to 4 m behind you on the target line, hip height, pointed at the target.
+- Whole body, club and ball in frame. Use a tripod and good light.
 
-## Get a fresh project
-
-When you're ready, run:
+## Running it
 
 ```bash
-npm run reset-project
+npm install
+npm start          # then open in Expo Go, an iOS/Android simulator, or press w for web
+npm run web        # web only
+npm run typecheck
+npm run lint
+npm test           # swing analysis checks on a synthetic swing
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Everything used here ships in Expo Go (camera, video, WebView, SVG, file system, image picker), so no custom native build is needed to try it.
 
-### Other setup steps
+## How it works
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+- `src/analysis/analyzerHtml.ts`: a small web page that runs **MediaPipe Pose Landmarker** (loaded from the jsDelivr CDN, model from Google's storage) on the video frame by frame, and finds the ball with pixel analysis. On web it runs in a hidden iframe; on iOS and Android in a hidden WebView. The phone needs internet the first time to download the model.
+- `src/analysis/analyze.ts`: turns keypoints into swing phases, metrics, the hand path, the tracer and coaching notes. Pure TypeScript.
+- `src/analysis/flight.ts`: the ball-flight model.
+- `src/storage/`: videos and results stay on the device (app documents folder on phones, IndexedDB in the browser). Nothing is uploaded.
 
-## Learn more
+## Web version on GitHub Pages
 
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+`.github/workflows/deploy-web.yml` builds the web app and publishes it to GitHub Pages on every push to `main`. The app is built for the path `/swing-corrector` (`experiments.baseUrl` in `app.json`). Pages must be set to deploy from **GitHub Actions** in the repository settings, and on a free GitHub plan Pages only works for public repositories.
