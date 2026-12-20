@@ -1,5 +1,5 @@
 import { analyzeSwing, findSwingWindows } from './analyze';
-import { trackShaft } from './club';
+import { trackShaft, type Exclusion } from './club';
 import type { AnalyzerClient } from './client';
 import { club } from './clubs';
 import { poseAt } from './geometry';
@@ -11,6 +11,8 @@ export type Status = (text: string, progress?: number) => void;
 
 const BALL_RADIUS_M = 0.02134;
 const DENSE_FPS = 60;
+/** Below this the golfer is under about 270 pixels tall and the shaft is too thin to find. */
+export const MIN_PX_PER_M_FOR_CLUB = 150;
 
 function newId() {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -94,12 +96,17 @@ export async function analyzeRecord(client: AnalyzerClient, rec: SwingRecord, st
     }
     if (ball) analysis = analyzeSwing({ ...base, ball });
 
-    status('Looking for the club', 0);
-    try {
-      const shaft = await trackClub(client, analysis, rec.setup, (p) => status('Looking for the club', p));
-      if (shaft) analysis = analyzeSwing({ ...base, ball, shaft });
-    } catch {
-      // Club tracking is a bonus; keep the analysis without it.
+    // The shaft is only a pixel or two wide when the golfer is small in the frame, so don't guess.
+    if (analysis.pxPerM < MIN_PX_PER_M_FOR_CLUB) {
+      analysis = { ...analysis, clubSkipped: 'too-small' };
+    } else {
+      status('Looking for the club', 0);
+      try {
+        const shaft = await trackClub(client, analysis, rec.setup, (p) => status('Looking for the club', p));
+        if (shaft) analysis = analyzeSwing({ ...base, ball, shaft });
+      } catch {
+        // Club tracking is a bonus; keep the analysis without it.
+      }
     }
 
     await store.saveAnalysis(rec.id, analysis);
@@ -131,7 +138,7 @@ async function trackClub(client: AnalyzerClient, a: SwingAnalysis, setup: SwingS
   for (let t = fastStart; t <= fastEnd; t += 1 / 240) times.push({ t, unique: true });
   for (let t = fastEnd + 1 / 30; t <= finish; t += 1 / 30) times.push({ t, unique: false });
 
-  const samples: { t: number; hx: number; hy: number; unique: boolean; exclude: number[] }[] = [];
+  const samples: { t: number; hx: number; hy: number; unique: boolean; exclude: Exclusion[] }[] = [];
   for (const { t, unique } of times) {
     const lm = poseAt(a.frames, t);
     if (!lm) continue;
@@ -139,8 +146,16 @@ async function trackClub(client: AnalyzerClient, a: SwingAnalysis, setup: SwingS
     const rw = lm[LM.rightWrist];
     const hx = (lw.x + rw.x) / 2;
     const hy = (lw.y + rw.y) / 2;
-    // Ignore directions along the forearms, which also look like lines.
-    const exclude = [LM.leftElbow, LM.rightElbow].map((e) => Math.atan2((lm[e].y - hy) * a.height, (lm[e].x - hx) * a.width));
+    // Ignore directions toward the arms, body and legs, which also look like lines.
+    const reachPx = (club(setup.club).lengthM - 0.15) * a.pxPerM * 1.3;
+    // Legs get a narrow gap: face-on, the shaft hangs straight down between them at address.
+    const parts: [number, number][] = [
+      [LM.leftElbow, 15], [LM.rightElbow, 15], [LM.leftShoulder, 15], [LM.rightShoulder, 15],
+      [LM.leftHip, 10], [LM.rightHip, 10], [LM.leftKnee, 5], [LM.rightKnee, 5], [LM.leftAnkle, 5], [LM.rightAnkle, 5],
+    ];
+    const exclude: Exclusion[] = parts
+      .filter(([k]) => lm[k].v > 0.3 && Math.hypot((lm[k].x - hx) * a.width, (lm[k].y - hy) * a.height) < reachPx)
+      .map(([k, deg]) => ({ a: Math.atan2((lm[k].y - hy) * a.height, (lm[k].x - hx) * a.width), deg }));
     samples.push({ t, hx, hy, unique, exclude });
   }
   if (samples.length < 10) return null;

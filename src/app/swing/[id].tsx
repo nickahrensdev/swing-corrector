@@ -135,6 +135,12 @@ export default function SwingScreen() {
 
       {analysis && (
         <>
+          {qualityWarning(analysis) && (
+            <Card style={{ borderColor: C.warn }}>
+              <Text style={{ color: C.warn, fontWeight: '800', fontSize: 16 }}>Rough numbers for this video</Text>
+              <Body muted>{qualityWarning(analysis)}</Body>
+            </Card>
+          )}
           <Card>
             <H2>What to work on</H2>
             {analysis.faults.map((f) => (
@@ -198,7 +204,26 @@ export default function SwingScreen() {
   );
 }
 
+/** Explains when the video is too small for reliable numbers, and how to get a full-size one. */
+function qualityWarning(a: SwingAnalysis): string | null {
+  const small = Math.min(a.width, a.height) < 480;
+  const tiny = a.pxPerM < 150;
+  if (!small && !tiny) return null;
+  const size = `${a.width}×${a.height} pixels`;
+  const parts = [
+    small
+      ? `This video is only ${size}, so the body points jump around and the club can't be seen.`
+      : `You take up a small part of this ${size} video, so the body points jump around and the club can't be seen.`,
+    small
+      ? 'An iPhone can shrink a video when you pick it from Photos in the browser. To keep it full size, record in the app, or in Photos tap Share, then Save to Files, and choose the video from Files here.'
+      : 'Stand closer to the camera so you fill most of the frame.',
+    'Keep the phone still on something steady until the swing is over.',
+  ];
+  return parts.join(' ');
+}
+
 function clubNote(a: SwingAnalysis) {
+  if (a.clubSkipped === 'too-small') return 'The club was not tracked: you are too small in this video for the shaft to show up.';
   const c = a.club;
   if (!c) return 'The club was not tracked for this swing. Analyze it again to try.';
   const pct = Math.round(c.coverage * 100);

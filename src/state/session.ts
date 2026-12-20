@@ -3,7 +3,11 @@ import { useSyncExternalStore } from 'react';
 import type { AnalyzerClient } from '@/analysis/client';
 import { analyzeRecord, importVideo } from '@/analysis/pipeline';
 import type { SwingSetup } from '@/analysis/types';
+import { deleteSwing } from '@/storage/storage';
 import type { VideoInput } from '@/storage/types';
+
+/** Peak hand speed below this is not a swing (a gentle chip still reaches about 10 mph). */
+const MIN_SWING_HAND_MPH = 7;
 
 /** How long each recorded piece of a session is, in seconds. */
 // Shorter pieces mean each swing shows up sooner; each break between pieces is a fraction of a second.
@@ -113,6 +117,13 @@ async function work() {
           try {
             const a = await analyzeRecord(client, rec, (t) => emit({ status: `${rec.title}: ${t.toLowerCase()}` }));
             const m = (k: string) => [...a.swingMetrics, ...a.ballMetrics].find((x) => x.key === k)?.value ?? null;
+            // Walking or picking up a ball can look like a slow swing; drop anything too slow to be one.
+            const hand = m('handSpeed');
+            if (hand !== null && hand < MIN_SWING_HAND_MPH) {
+              await deleteSwing(rec.id);
+              emit({ swingsFound: Math.max(0, (state?.swingsFound ?? 1) - 1) });
+              continue;
+            }
             const top = a.faults.find((f) => f.severity === 'warn') ?? null;
             emit({
               swingsAnalyzed: (state?.swingsAnalyzed ?? 0) + 1,

@@ -20,24 +20,32 @@ const circ = (a: number, b: number) => {
   return Math.min(d, SHAFT_BINS - d);
 };
 
+/** A direction to ignore (radians) and how wide a gap to leave around it, in degrees. */
+export type Exclusion = number | { a: number; deg: number };
+
 /**
- * @param exclude per frame, directions (radians) to ignore, such as along the forearms.
+ * @param exclude per frame, directions to ignore, such as along the forearms (plain numbers get ±15°).
  */
-export function trackShaft(frames: ShaftFrame[], exclude: number[][]): ShaftTrack {
+export function trackShaft(frames: ShaftFrame[], exclude: Exclusion[][]): ShaftTrack {
   const n = frames.length;
   if (!n) return { frames: [], coverage: 0 };
   // Normalize each frame's scores: 0 at the median direction, 1 at the best one.
   const norm: number[][] = frames.map((f, i) => {
     const s = f.scores.slice();
-    for (const a of exclude[i] ?? []) {
+    for (const e of exclude[i] ?? []) {
+      const a = typeof e === 'number' ? e : e.a;
+      const half = Math.round((typeof e === 'number' ? 15 : e.deg) / 3);
       const c = Math.round((((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) / BIN);
-      for (let k = -5; k <= 5; k++) s[(c + k + SHAFT_BINS) % SHAFT_BINS] = 0;
+      for (let k = -half; k <= half; k++) s[(c + k + SHAFT_BINS) % SHAFT_BINS] = 0;
     }
     const sorted = s.slice().sort((a, b) => a - b);
     const med = sorted[Math.floor(sorted.length / 2)];
     const max = sorted[sorted.length - 1];
     const span = Math.max(1e-6, max - med);
-    return s.map((v) => (max < 4 ? 0 : Math.max(0, (v - med) / span)));
+    // The best direction must stand well clear of the rest, or the frame shows no clear shaft.
+    const mad = s.map((v) => Math.abs(v - med)).sort((a, b) => a - b)[Math.floor(s.length / 2)];
+    const clear = max >= 4 && max - med >= 5 * Math.max(0.5, 1.4826 * mad);
+    return s.map((v) => (clear ? Math.max(0, (v - med) / span) : 0));
   });
 
   // Viterbi: maximize score minus a penalty for turning faster than a club can.

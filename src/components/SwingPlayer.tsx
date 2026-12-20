@@ -138,7 +138,8 @@ export function SwingPlayer({
       <View
         style={[styles.stage, { aspectRatio: analysis.width / analysis.height }]}
         onLayout={(e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />
+        {/* A <video> on the web ignores left/right/top/bottom, so give it an explicit size or it shows at its own pixel size. */}
+        <VideoView player={player} style={styles.video} contentFit="contain" nativeControls={false} />
         <Svg style={StyleSheet.absoluteFill} width={box.w} height={box.h} pointerEvents="none">
           {handTrail.length > 1 && (
             <Polyline
@@ -294,6 +295,7 @@ function Ctl({ label, onPress, on, primary }: { label: string; onPress: () => vo
 
 const styles = StyleSheet.create({
   stage: { width: '100%', maxHeight: 620, backgroundColor: '#000', borderRadius: 16, overflow: 'hidden' },
+  video: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' },
   timeTag: { position: 'absolute', right: 10, top: 10, backgroundColor: '#000a', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
   timeText: { color: '#fff', fontVariant: ['tabular-nums'], fontWeight: '700' },
   bar: { height: 28, borderRadius: 8, backgroundColor: C.cardAlt, overflow: 'hidden', justifyContent: 'center' },

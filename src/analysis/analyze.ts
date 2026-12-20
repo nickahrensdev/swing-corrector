@@ -20,6 +20,7 @@ import {
   type FlightModel,
   type Metric,
   type Phases,
+  type Point,
   type PoseFrame,
   type SwingAnalysis,
   type SwingSetup,
@@ -48,12 +49,25 @@ type Tracks = {
   trailAnkle: Vec[];
 };
 
+/**
+ * Where the hands are: both wrists weighted by how visible each is. From down the line the lead
+ * wrist is often hidden, and the trail wrist alone still says where the grip is.
+ */
+function handsPick(lm: Point[]): Vec | null {
+  const a = lm[LM.leftWrist];
+  const b = lm[LM.rightWrist];
+  const wa = Math.max(0, a.v);
+  const wb = Math.max(0, b.v);
+  if (Math.max(wa, wb) < 0.05) return null;
+  return { x: (a.x * wa + b.x * wb) / (wa + wb), y: (a.y * wa + b.y * wb) / (wa + wb) };
+}
+
 function buildTracks(frames: PoseFrame[], w: number, h: number, setup: SwingSetup): Tracks {
   const rightHanded = setup.handedness === 'right';
   const lead = (l: number, r: number) => (rightHanded ? l : r);
   const trail = (l: number, r: number) => (rightHanded ? r : l);
   return {
-    hands: track(frames, midOf(LM.leftWrist, LM.rightWrist, 0.2), w, h, 1),
+    hands: track(frames, handsPick, w, h, 1),
     nose: track(frames, one(LM.nose), w, h, 1),
     shoulderMid: track(frames, midOf(LM.leftShoulder, LM.rightShoulder), w, h, 1),
     hipMid: track(frames, midOf(LM.leftHip, LM.rightHip), w, h, 1),
@@ -121,29 +135,25 @@ export function detectPhases(
   let top = peak;
   for (let i = peak; i >= Math.max(0, peak - sec(1.5)); i--) if (hands[i].y < hands[top].y) top = i;
 
-  // Address: walk back from the top until the hands have been still for a moment.
-  const still = 0.35; // m/s
-  let address = 0;
-  let quiet = 0;
-  for (let i = top; i >= 0; i--) {
-    if (v[i] < still) {
-      quiet++;
-      if (quiet >= Math.max(3, sec(0.1))) {
-        address = i + quiet - 1;
-        break;
-      }
-    } else quiet = 0;
-  }
-  address = Math.min(address, top);
+  // Address position: where the hands rest before the swing (median over a window well before the top).
+  // This does not depend on a speed threshold, so it holds up on small or shaky videos where pose jitter
+  // looks like motion.
+  const restFrom = Math.max(0, top - sec(2.0));
+  const restTo = Math.max(restFrom + 1, top - sec(0.9));
+  const restX = median(hands.slice(restFrom, restTo).map((p) => p.x));
+  const restY = median(hands.slice(restFrom, restTo).map((p) => p.y));
+  const rest = Number.isFinite(restX) ? { x: restX, y: restY } : hands[0];
+  const reach = Math.max(1, dist(rest, hands[top]));
 
-  // Takeaway: hands have moved 5 cm from address.
-  let takeaway = address;
-  for (let i = address; i <= top; i++) {
-    if (dist(hands[i], hands[address]) / pxPerM > 0.05) {
+  // Takeaway: the last moment before the top when the hands were still near the address position.
+  let takeaway = 0;
+  for (let i = top; i >= 0; i--) {
+    if (dist(hands[i], rest) < 0.08 * reach) {
       takeaway = i;
       break;
     }
   }
+  const address = Math.max(0, takeaway - sec(0.1));
 
   // Impact: hands lowest (largest y) shortly after the top, near the speed peak.
   let impact = Math.min(n - 1, peak);
@@ -250,7 +260,17 @@ export function analyzeSwing(input: {
   const spineAddress = spine(idx.address) * spineSign;
   const spineImpact = spine(idx.impact) * spineSign;
 
-  const leadArmTop = angleAt(T.leadShoulder[idx.top], T.leadElbow[idx.top], T.leadWrist[idx.top]);
+  // Only trust the lead arm angle when the arm is clearly visible and not pointing at the camera
+  // (foreshortened arms look bent in 2D).
+  const leadVis = (i: number) => {
+    const lm = frames[i].lm;
+    if (!lm) return 0;
+    const ids = setup.handedness === 'right' ? [LM.leftShoulder, LM.leftElbow, LM.leftWrist] : [LM.rightShoulder, LM.rightElbow, LM.rightWrist];
+    return Math.min(...ids.map((k) => lm[k].v));
+  };
+  const armLen = (i: number) => dist(T.leadShoulder[i], T.leadWrist[i]);
+  const armUsable = leadVis(idx.top) >= 0.5 && leadVis(idx.address) >= 0.5 && armLen(idx.top) >= 0.75 * armLen(idx.address);
+  const leadArmTop = armUsable ? angleAt(T.leadShoulder[idx.top], T.leadElbow[idx.top], T.leadWrist[idx.top]) : NaN;
   const kneeAddress = 180 - angleAt(T.leadHip[idx.address], T.leadKnee[idx.address], T.leadAnkle[idx.address]);
 
   const hipShift = (i: number) => (T.hipMid[i].x - T.hipMid[idx.address].x) * (faceOn ? targetSign : ballSign);
@@ -267,10 +287,10 @@ export function analyzeSwing(input: {
     metric('backswing', 'Backswing time', back, 's', 'measured', 'From the club starting back to the top.', [0.7, 1.05]),
     metric('downswing', 'Downswing time', down, 's', 'measured', 'From the top to impact.', [0.22, 0.36]),
     metric('handSpeed', 'Peak hand speed', peakHand * MS_TO_MPH, 'mph', 'measured', 'Fastest the hands move in the downswing. The scale comes from your height, so a wrong height skews it.', [15, 30]),
-    metric('shoulderTurn', 'Shoulder turn at top', shoulderTurn, '°', 'estimated', 'Worked out from how wide your shoulders look on camera. A 2D guess at a 3D rotation.', [75, 105]),
+    metric('shoulderTurn', 'Shoulder turn at top', shoulderTurn, '°', 'estimated', 'Worked out from how wide your shoulders look on camera. A 2D guess at a 3D rotation, and only fair when the camera is square to you (face-on) or straight behind you (down the line).', [75, 105]),
     metric('hipTurn', 'Hip turn at top', hipTurn, '°', 'estimated', 'Worked out from how wide your hips look on camera.', [30, 55]),
     metric('xFactor', 'X-factor', shoulderTurn - hipTurn, '°', 'estimated', 'Shoulder turn minus hip turn at the top.', [30, 55]),
-    metric('leadArm', 'Lead arm at top', leadArmTop, '°', 'measured', 'Elbow angle of your lead arm at the top. 180° is straight. Camera angle can make a straight arm look bent.', [155, 180]),
+    metric('leadArm', 'Lead arm at top', leadArmTop, '°', 'measured', armUsable ? 'Elbow angle of your lead arm at the top. 180° is straight. Camera angle can make a straight arm look bent.' : 'Not measured: your lead arm was hidden or pointing at the camera at the top, so its angle could not be read reliably.', [155, 180]),
     metric('headSway', 'Head movement (side)', cm(Math.abs(headMove.x)), 'cm', 'measured', 'How far your head moved sideways from address to impact.', [0, 8]),
     metric('headDip', 'Head movement (up/down)', cm(headMove.y), 'cm', 'measured', 'Positive means your head dropped by impact, negative means it rose.', [-5, 5]),
     metric('spineAddress', faceOn ? 'Spine tilt at address' : 'Forward bend at address', spineAddress, '°', 'measured', faceOn ? 'Tilt of your spine away from the target at setup.' : 'How far you bend toward the ball at setup.', faceOn ? [3, 15] : [28, 45]),
@@ -619,9 +639,11 @@ export function findSwingWindows(
 ): { start: number; end: number; peak: number }[] {
   if (!frames.length) return wholeClipIfNone ? [{ start: 0, end: duration, peak: duration / 2 }] : [];
   const pxPerM = pixelsPerMeter(frames, w, h, heightM);
-  const hands = track(frames, midOf(LM.leftWrist, LM.rightWrist, 0.2), w, h, 0);
+  const hands = track(frames, handsPick, w, h, 0);
   const v = speeds(hands, fps, pxPerM);
-  const threshold = Math.max(3, median(v) * 6);
+  // Low enough to catch short swings sampled at only a few frames a second; anything that turns out
+  // too slow for a swing is dropped after the full analysis.
+  const threshold = Math.max(1.8, median(v) * 6);
   const peaks: number[] = [];
   for (let i = 1; i < v.length - 1; i++) {
     if (v[i] >= threshold && v[i] >= v[i - 1] && v[i] >= v[i + 1]) {
