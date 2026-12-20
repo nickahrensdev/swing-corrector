@@ -118,7 +118,13 @@ export class AnalyzerClient {
       this.loadedKey = null;
       try {
         await this.transport.sendVideo(source, key);
-        const result = await info;
+        // Never wait forever: a phone that cannot open the video gets a clear error instead.
+        const result = await Promise.race([
+          info,
+          new Promise<VideoInfo>((_, rej) =>
+            setTimeout(() => rej(new Error('The video did not open for analysis. Try again, or try a shorter clip.')), 90000),
+          ),
+        ]);
         this.loadedKey = key;
         return result;
       } finally {

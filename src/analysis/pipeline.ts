@@ -30,7 +30,9 @@ export async function importVideo(
   status('Saving video');
   const videoKey = await store.saveVideo(input);
   const source = await store.getVideoSource(videoKey);
-  status('Loading pose model');
+  status('Starting the analyzer');
+  await client.ready();
+  status('Opening video');
   const info = await client.load(source, videoKey);
 
   let windows = [{ start: 0, end: info.duration, peak: info.duration / 2 }];
@@ -69,8 +71,11 @@ export async function importVideo(
 export async function analyzeRecord(client: AnalyzerClient, rec: SwingRecord, status: Status): Promise<SwingAnalysis> {
   try {
     const source = await store.getVideoSource(rec.videoKey);
-    status('Loading pose model');
+    status('Starting the analyzer');
+    await client.ready();
+    status('Opening video');
     const info = await client.load(source, rec.videoKey);
+    // The first run downloads the pose model (about 20 MB), so the first swing takes longer.
     status('Tracking your body', 0);
     const { frames, fps } = await client.pose(
       { start: rec.clip.start, end: rec.clip.end, fps: DENSE_FPS, mode: 'dense' },

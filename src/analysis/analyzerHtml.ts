@@ -51,8 +51,12 @@ async function makeLandmarker(mode) {
     runningMode: mode, numPoses: 1,
     minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
   });
-  try { return await PoseLandmarker.createFromOptions(fileset, opts('GPU')); }
-  catch (e) { return await PoseLandmarker.createFromOptions(fileset, opts('CPU')); }
+  // Some phones never finish starting the GPU version, so give it a time limit and fall back to the CPU.
+  try { return await withTimeout(PoseLandmarker.createFromOptions(fileset, opts('GPU')), 45000, 'gpu timeout'); }
+  catch (e) {
+    return await withTimeout(PoseLandmarker.createFromOptions(fileset, opts('CPU')), 90000,
+      'The pose model did not finish loading. Check your internet connection and try again.');
+  }
 }
 
 function seek(t) {
@@ -76,13 +80,22 @@ function isDuplicateFrame() {
   return dup;
 }
 
+function withTimeout(promise, ms, message) {
+  return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms))]);
+}
+
 async function openSrc(src) {
-  video.src = src;
-  await new Promise((resolve, reject) => {
+  const meta = new Promise((resolve, reject) => {
     video.onloadedmetadata = resolve;
     video.onerror = () => reject(new Error('This video format could not be opened.'));
   });
-  try { await video.play(); video.pause(); } catch (e) {}
+  video.src = src;
+  // iPhones ignore preload, so a video never loads until asked: load it and start it (muted).
+  video.load();
+  const playing = video.play();
+  if (playing && playing.catch) playing.catch(() => {});
+  await withTimeout(meta, 30000, 'The video did not open in time. Try a shorter clip.');
+  video.pause();
   await seek(0);
 }
 
