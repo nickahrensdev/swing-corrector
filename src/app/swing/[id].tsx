@@ -154,21 +154,33 @@ export default function SwingScreen() {
             <MetricGrid metrics={analysis.swingMetrics} />
           </Card>
 
-          <Card>
-            <H2>Ball</H2>
-            <MetricGrid metrics={analysis.ballMetrics} />
-            <Label>Modeled flight</Label>
-            <FlightChart flight={analysis.flight} />
-            <Body muted>
-              {analysis.ball.address
-                ? analysis.ball.flight.length
-                  ? `The ball was found at address and seen in ${analysis.ball.flight.length} frame${analysis.ball.flight.length > 1 ? 's' : ''} after impact.`
-                  : 'The ball was found at address but not seen in flight. At normal frame rates it is usually gone in one frame.'
-                : 'The ball was not found in the video, so the tracer starts from an estimated ball position.'}{' '}
-              Club and ball speed, spin and distance are estimates from your body motion and typical values for a{' '}
-              {spec.name.toLowerCase()}. A single phone camera cannot measure club path, face angle or spin.
-            </Body>
-          </Card>
+          {analysis.ballDetected === false ? (
+            <Card>
+              <H2>No ball detected</H2>
+              <Body muted>
+                {analysis.ball.address
+                  ? 'A ball was sitting there but it did not move, so this looks like a practice swing.'
+                  : 'No ball was found in the video, so this is treated as a practice swing.'}{' '}
+                Club speed, ball numbers and the tracer are left out. Your body numbers above still apply.
+              </Body>
+            </Card>
+          ) : (
+            <Card>
+              <H2>Ball</H2>
+              <MetricGrid metrics={analysis.ballMetrics} />
+              <Label>Modeled flight</Label>
+              <FlightChart flight={analysis.flight} />
+              <Body muted>
+                {analysis.ball.address
+                  ? analysis.ball.flight.length
+                    ? `The ball was found at address and seen in ${analysis.ball.flight.length} frame${analysis.ball.flight.length > 1 ? 's' : ''} after impact.`
+                    : 'The ball was found at address but not seen in flight. At normal frame rates it is usually gone in one frame.'
+                  : 'The ball was not found in the video, so the tracer starts from an estimated ball position.'}{' '}
+                Club and ball speed, spin and distance are estimates from your body motion and typical values for a{' '}
+                {spec.name.toLowerCase()}. A single phone camera cannot measure club path, face angle or spin.
+              </Body>
+            </Card>
+          )}
 
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Button label="Analyze again" kind="secondary" style={{ flex: 1 }} onPress={() => { setAnalysis(null); analyze(); }} />

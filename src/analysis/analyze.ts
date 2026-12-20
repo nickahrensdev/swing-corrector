@@ -327,7 +327,10 @@ export function analyzeSwing(input: {
     rollFraction: spec.rollFraction,
   });
 
-  const ballMetrics: Metric[] = [
+  // A swing with no ball found, or a ball that never left its spot, is a practice swing:
+  // the club and ball numbers would describe a shot that never happened, so leave them out.
+  const ballDetected = !!ball.address && ball.launchT !== null;
+  const ballMetrics: Metric[] = !ballDetected ? [] : [
     metric('clubSpeed', 'Club speed', clubSpeed, 'mph', 'estimated', 'Estimated from your hand speed and the club length. The phone cannot see the club head clearly at normal frame rates.'),
     metric('ballSpeed', 'Ball speed', ballSpeed, 'mph', ballSpeedConf, ballSpeedConf === 'measured' ? 'Measured from the ball moving between frames right after impact.' : `Club speed times a typical smash factor of ${spec.smash.toFixed(2)} for a ${spec.name.toLowerCase()}. Assumes a centered strike.`),
     metric('smash', 'Smash factor', ballSpeed && clubSpeed ? ballSpeed / clubSpeed : null, '', ballSpeedConf, 'Ball speed divided by club speed.'),
@@ -342,7 +345,7 @@ export function analyzeSwing(input: {
   const ballPos = ball.address
     ? { x: ball.address.x * w, y: ball.address.y * h }
     : guessBallPosition(T, idx.address, faceOn, spec.id);
-  const tracer = projectTracer(flight, ballPos, { w, h, pxPerM, faceOn, targetSign }, phases.impact);
+  const tracer = ballDetected ? projectTracer(flight, ballPos, { w, h, pxPerM, faceOn, targetSign }, phases.impact) : [];
   const handPath: SwingAnalysis['handPath'] = [];
   for (let i = idx.address; i <= idx.finish; i++) {
     handPath.push({ x: T.hands[i].x / w, y: T.hands[i].y / h, t: frames[i].t });
@@ -360,6 +363,7 @@ export function analyzeSwing(input: {
     swingMetrics,
     ballMetrics,
     ball,
+    ballDetected,
     flight,
     tracer,
     handPath,

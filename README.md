@@ -10,6 +10,7 @@ A React Native (Expo) app that records a golf swing with your phone and breaks i
 - **Swing metrics**: tempo, backswing and downswing time, hand speed, shoulder and hip turn, X-factor, lead arm at the top, head movement, spine tilt and posture change, knee flex, hip sway and slide, finish balance (face-on), early extension (down the line).
 - **Ball metrics**: club speed, ball speed, smash factor, launch, spin, carry, total and peak height, plus a side-view flight chart.
 - **What to work on**: plain-language notes when a number is outside the usual range.
+- **Practice swings work too.** Swings are found from your hand speed, not the ball. If no ball is found, or the ball never leaves its spot, the swing is marked *No ball detected* and the club and ball numbers and the tracer are left out. All the body analysis still applies.
 
 Golf first; baseball is planned next.
 

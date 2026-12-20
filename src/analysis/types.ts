@@ -125,6 +125,11 @@ export type SwingAnalysis = {
   swingMetrics: Metric[];
   ballMetrics: Metric[];
   ball: BallDetection;
+  /**
+   * False when no ball was found at address or it never left its spot (a practice swing).
+   * Ball numbers and the tracer are then left out. Missing on older saved analyses (treat as true).
+   */
+  ballDetected?: boolean;
   flight: FlightModel;
   /** Tracer polyline in normalized video coordinates, with the time each point appears. */
   tracer: (TracerPoint & { t: number })[];
@@ -151,5 +156,5 @@ export type SwingRecord = {
   /** When the session started (ms), used to group swings on the home screen. */
   sessionStartedAt?: number;
   /** Short summary shown in the list. */
-  summary?: { tempo: number | null; clubSpeedMph: number | null; carryYd: number | null };
+  summary?: { tempo: number | null; clubSpeedMph: number | null; carryYd: number | null; noBall?: boolean };
 };

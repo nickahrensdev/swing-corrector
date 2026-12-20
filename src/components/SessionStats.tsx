@@ -23,8 +23,14 @@ export function LastSwing() {
           <Text style={styles.lastTitle}>Last swing · {l.title.split(' · ').pop()}</Text>
           <View style={styles.row}>
             <Mini label="Tempo" value={l.tempo ? `${l.tempo.toFixed(1)}:1` : '–'} />
-            <Mini label="Club mph*" value={l.clubSpeedMph ? `${Math.round(l.clubSpeedMph)}` : '–'} />
-            <Mini label="Carry yd*" value={l.carryYd ? `${Math.round(l.carryYd)}` : '–'} />
+            {l.noBall ? (
+              <Mini label="Ball" value="No ball detected" />
+            ) : (
+              <>
+                <Mini label="Club mph*" value={l.clubSpeedMph ? `${Math.round(l.clubSpeedMph)}` : '–'} />
+                <Mini label="Carry yd*" value={l.carryYd ? `${Math.round(l.carryYd)}` : '–'} />
+              </>
+            )}
           </View>
           <Text style={styles.lastTip}>{l.tip ?? 'Nothing big stands out'}</Text>
         </>

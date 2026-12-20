@@ -93,7 +93,7 @@ export async function analyzeRecord(client: AnalyzerClient, rec: SwingRecord, st
       ...rec,
       status: 'analyzed',
       error: undefined,
-      summary: { tempo: m('tempo'), clubSpeedMph: m('clubSpeed'), carryYd: m('carry') },
+      summary: { tempo: m('tempo'), clubSpeedMph: m('clubSpeed'), carryYd: m('carry'), noBall: analysis.ballDetected === false },
     };
     await store.saveSwing(updated);
     return analysis;

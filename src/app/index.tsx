@@ -110,8 +110,14 @@ function SwingRow({ swing }: { swing: SwingRecord }) {
       {swing.status === 'analyzed' && s ? (
         <View style={styles.stats}>
           <Stat label="Tempo" value={s.tempo ? `${s.tempo.toFixed(1)}:1` : '–'} />
-          <Stat label="Club" value={s.clubSpeedMph ? `${Math.round(s.clubSpeedMph)}` : '–'} />
-          <Stat label="Carry" value={s.carryYd ? `${Math.round(s.carryYd)}` : '–'} />
+          {s.noBall ? (
+            <Stat label="Ball" value="None" />
+          ) : (
+            <>
+              <Stat label="Club" value={s.clubSpeedMph ? `${Math.round(s.clubSpeedMph)}` : '–'} />
+              <Stat label="Carry" value={s.carryYd ? `${Math.round(s.carryYd)}` : '–'} />
+            </>
+          )}
         </View>
       ) : (
         <Text style={[styles.rowSub, swing.status === 'failed' && { color: C.bad }]}>

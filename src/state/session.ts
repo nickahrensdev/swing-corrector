@@ -28,6 +28,7 @@ export type SessionState = {
     tempo: number | null;
     clubSpeedMph: number | null;
     carryYd: number | null;
+    noBall: boolean;
     tip: string | null;
   } | null;
 };
@@ -121,6 +122,7 @@ async function work() {
                 tempo: m('tempo'),
                 clubSpeedMph: m('clubSpeed'),
                 carryYd: m('carry'),
+                noBall: a.ballDetected === false,
                 tip: top ? top.title : null,
               },
             });

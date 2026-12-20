@@ -52,7 +52,10 @@ for (let i = 0; i <= dur * fps; i++) {
   frames.push({ t, lm });
 }
 
-const a = analyzeSwing({ frames, fps, width: W, height: H, setup: { club: 'driver', view: 'face-on', handedness: 'right', heightM: 1.8 } });
+const setup = { club: 'driver', view: 'face-on', handedness: 'right', heightM: 1.8 };
+// With a ball that leaves its spot at impact.
+const ball = { address: { x: 0.6, y: 0.75, r: 0.006 }, launchT: 2.2, flight: [] };
+const a = analyzeSwing({ frames, fps, width: W, height: H, setup, ball });
 const m = (k) => [...a.swingMetrics, ...a.ballMetrics].find((x) => x.key === k).value;
 const near = (v, target, tol, name) => assert.ok(Math.abs(v - target) <= tol, `${name}: ${v} not within ${tol} of ${target}`);
 
@@ -66,6 +69,19 @@ near(m('slideImpact'), 8, 1.5, 'hip slide');
 assert.ok(m('clubSpeed') > 80 && m('clubSpeed') < 130, 'club speed in range');
 assert.ok(m('carry') > 180 && m('carry') < 330, 'carry in range');
 assert.ok(a.tracer.length > 3, 'tracer drawn');
+assert.equal(a.ballDetected, true, 'ball detected');
+
+// No ball at all, and a ball that never moves: practice swings with no ball numbers.
+for (const [name, b] of [
+  ['no ball', undefined],
+  ['ball never moved', { address: ball.address, launchT: null, flight: [] }],
+]) {
+  const p = analyzeSwing({ frames, fps, width: W, height: H, setup, ball: b });
+  assert.equal(p.ballDetected, false, `${name}: marked as no ball`);
+  assert.equal(p.ballMetrics.length, 0, `${name}: no ball numbers`);
+  assert.equal(p.tracer.length, 0, `${name}: no tracer`);
+  assert.ok(p.swingMetrics.find((x) => x.key === 'tempo').value > 2, `${name}: body numbers still there`);
+}
 
 const windows = findSwingWindows(frames.filter((_, i) => i % 6 === 0), 10, W, H, 1.8, dur);
 assert.equal(windows.length, 1, 'one swing found');

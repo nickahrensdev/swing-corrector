@@ -216,7 +216,9 @@ export function SwingPlayer({
       <View style={styles.row}>
         <Ctl label="Skeleton" on={layers.skeleton} onPress={() => setLayers({ ...layers, skeleton: !layers.skeleton })} />
         <Ctl label="Hand path" on={layers.hands} onPress={() => setLayers({ ...layers, hands: !layers.hands })} />
-        <Ctl label="Tracer" on={layers.tracer} onPress={() => setLayers({ ...layers, tracer: !layers.tracer })} />
+        {analysis.tracer.length > 0 && (
+          <Ctl label="Tracer" on={layers.tracer} onPress={() => setLayers({ ...layers, tracer: !layers.tracer })} />
+        )}
       </View>
     </View>
   );
