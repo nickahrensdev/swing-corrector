@@ -1,3 +1,4 @@
+import { steepness, type ShaftTrack } from './club';
 import { club } from './clubs';
 import { simulateFlight } from './flight';
 import {
@@ -186,6 +187,7 @@ export function analyzeSwing(input: {
   height: number;
   setup: SwingSetup;
   ball?: BallDetection;
+  shaft?: { track: ShaftTrack; lengthPx: number; fps: number };
 }): SwingAnalysis {
   const { frames, fps, width: w, height: h, setup } = input;
   const withPose = frames.filter((f) => f.lm).length;
@@ -287,11 +289,17 @@ export function analyzeSwing(input: {
     );
   }
 
+  // --- Club shaft (only when the shaft was seen well enough) ---
+  const clubInfo = input.shaft ? clubMetrics(input.shaft, frames, T, idx, phases, { faceOn, targetSign, pxPerM, w, h }) : null;
+  if (clubInfo) swingMetrics.push(...clubInfo.metrics);
+  const measuredClubSpeed = clubInfo?.clubSpeed ?? null;
+
   // --- Ball ---
   const ball: BallDetection = input.ball ?? { address: null, launchT: null, flight: [] };
   let launchDeg = spec.launchDeg;
   let launchConf: Metric['confidence'] = 'estimated';
-  let ballSpeed = clubSpeed !== null ? clubSpeed * spec.smash : null;
+  const bestClubSpeed = measuredClubSpeed ?? clubSpeed;
+  let ballSpeed = bestClubSpeed !== null ? bestClubSpeed * spec.smash : null;
   let ballSpeedConf: Metric['confidence'] = 'estimated';
   if (ball.address && ball.flight.length) {
     const b0 = { x: ball.address.x * w, y: ball.address.y * h };
@@ -331,15 +339,15 @@ export function analyzeSwing(input: {
   // Then only project the shot from the swing (how far, flying straight) and label it as a projection.
   const ballDetected = !!ball.address && ball.launchT !== null;
   const projectedMetrics: Metric[] = [
-    metric('clubSpeed', 'Club speed', clubSpeed, 'mph', 'projected', 'Estimated from your hand speed and the club length.'),
+    metric('clubSpeed', 'Club speed', bestClubSpeed, 'mph', measuredClubSpeed !== null ? 'measured' : 'projected', measuredClubSpeed !== null ? 'Measured from the tracked club head moving between frames around impact.' : 'Estimated from your hand speed and the club length.'),
     metric('carry', 'Projected carry', ballSpeed ? flight.carryYd : null, 'yd', 'projected', `How far this swing would carry with a centered strike, typical launch and spin for a ${spec.name.toLowerCase()}, no wind. A rough guess: with a driver it can be off by 25 to 40 yards.`),
     metric('total', 'Projected total', ballSpeed ? flight.totalYd : null, 'yd', 'projected', 'Projected carry plus typical roll for this club.'),
     metric('apex', 'Projected peak height', ballSpeed ? flight.apexYd : null, 'yd', 'projected', 'Highest point of the projected flight.'),
   ];
   const ballMetrics: Metric[] = !ballDetected ? projectedMetrics : [
-    metric('clubSpeed', 'Club speed', clubSpeed, 'mph', 'estimated', 'Estimated from your hand speed and the club length. The phone cannot see the club head clearly at normal frame rates.'),
+    metric('clubSpeed', 'Club speed', bestClubSpeed, 'mph', measuredClubSpeed !== null ? 'measured' : 'estimated', measuredClubSpeed !== null ? 'Measured from the tracked club head moving between frames around impact.' : 'Estimated from your hand speed and the club length. Film in slow motion face-on and the app tries to measure it from the club itself.'),
     metric('ballSpeed', 'Ball speed', ballSpeed, 'mph', ballSpeedConf, ballSpeedConf === 'measured' ? 'Measured from the ball moving between frames right after impact.' : `Club speed times a typical smash factor of ${spec.smash.toFixed(2)} for a ${spec.name.toLowerCase()}. Assumes a centered strike.`),
-    metric('smash', 'Smash factor', ballSpeed && clubSpeed ? ballSpeed / clubSpeed : null, '', ballSpeedConf, 'Ball speed divided by club speed.'),
+    metric('smash', 'Smash factor', ballSpeed && bestClubSpeed ? ballSpeed / bestClubSpeed : null, '', ballSpeedConf === 'measured' && measuredClubSpeed !== null ? 'measured' : 'estimated', 'Ball speed divided by club speed.'),
     metric('launch', 'Launch angle', launchDeg, '°', launchConf, launchConf === 'measured' ? 'Measured from the ball leaving its spot in the face-on view.' : `Typical launch for a ${spec.name.toLowerCase()}. The ball was not seen clearly in flight.`),
     metric('spin', 'Backspin', spec.spinRpm, 'rpm', 'estimated', 'Typical spin for this club. A phone camera cannot measure spin.'),
     metric('carry', 'Carry', ballSpeed ? flight.carryYd : null, 'yd', 'estimated', 'From a ball-flight model using the speed, launch and spin above, with no wind, at sea level.'),
@@ -358,6 +366,11 @@ export function analyzeSwing(input: {
   }
 
   const faults = findFaults(swingMetrics, setup);
+  if (clubInfo?.fault) faults.unshift(clubInfo.fault);
+  if (faults.length > 1) {
+    const i = faults.findIndex((f) => f.title === 'Nothing big stands out');
+    if (i >= 0) faults.splice(i, 1);
+  }
 
   return {
     version: 1,
@@ -375,7 +388,117 @@ export function analyzeSwing(input: {
     handPath,
     faults,
     pxPerM,
+    club: clubInfo?.club,
   };
+}
+
+/** Hands position (pixels) at time t, interpolated from the pose frames. */
+function handsAt(frames: PoseFrame[], hands: Vec[], t: number): Vec {
+  let i = 0;
+  while (i < frames.length - 1 && frames[i + 1].t <= t) i++;
+  const j = Math.min(frames.length - 1, i + 1);
+  const f = frames[j].t > frames[i].t ? Math.max(0, Math.min(1, (t - frames[i].t) / (frames[j].t - frames[i].t))) : 0;
+  return { x: hands[i].x + (hands[j].x - hands[i].x) * f, y: hands[i].y + (hands[j].y - hands[i].y) * f };
+}
+
+/** Swing plane, shaft lean and club head speed from the tracked shaft. */
+function clubMetrics(
+  shaft: { track: ShaftTrack; lengthPx: number; fps: number },
+  frames: PoseFrame[],
+  T: Tracks,
+  idx: Record<keyof Phases, number>,
+  phases: Phases,
+  cam: { faceOn: boolean; targetSign: number; pxPerM: number; w: number; h: number },
+): { metrics: Metric[]; clubSpeed: number | null; fault: Fault | null; club: NonNullable<SwingAnalysis['club']> } | null {
+  const { faceOn, targetSign, pxPerM, w, h } = cam;
+  const tr = shaft.track.frames;
+  const head: { t: number; x: number; y: number }[] = [];
+  for (const f of tr) {
+    if (f.angle === null) continue;
+    const hp = handsAt(frames, T.hands, f.t);
+    head.push({ t: f.t, x: (hp.x + Math.cos(f.angle) * shaft.lengthPx) / w, y: (hp.y + Math.sin(f.angle) * shaft.lengthPx) / h });
+  }
+  const club = {
+    coverage: shaft.track.coverage,
+    lengthPx: shaft.lengthPx,
+    frames: tr.map((f) => ({ t: f.t, angle: f.angle })),
+    head,
+    fps: shaft.fps,
+  };
+  if (shaft.track.coverage < 0.35) return { metrics: [], clubSpeed: null, fault: null, club };
+
+  // Closest tracked frame to a time, within a tolerance.
+  const near = (t: number, tol: number) => {
+    let best: (typeof tr)[number] | null = null;
+    for (const f of tr) if (f.angle !== null && Math.abs(f.t - t) <= tol && (!best || Math.abs(f.t - t) < Math.abs(best.t - t))) best = f;
+    return best;
+  };
+  const metrics: Metric[] = [];
+  let fault: Fault | null = null;
+  let clubSpeed: number | null = null;
+
+  // With the club tracked, impact is when the shaft comes back to where it was at address
+  // (finer than the hands alone, especially in slow motion).
+  let impactT = phases.impact;
+  const addrShaft = near(phases.address, 0.1);
+  if (addrShaft?.angle != null) {
+    let best = Infinity;
+    for (const f of tr) {
+      if (f.angle === null || f.t < phases.top || f.t > phases.impact + 0.05) continue;
+      const d = Math.abs(((((f.angle - addrShaft.angle) * 180) / Math.PI + 540) % 360) - 180);
+      if (d < best) {
+        best = d;
+        impactT = f.t;
+      }
+    }
+  }
+
+  if (faceOn) {
+    // Shaft lean at impact: positive when the hands are ahead of the club head, toward the target.
+    const imp = near(impactT, 0.02);
+    if (imp?.angle != null) {
+      const up = { x: -Math.cos(imp.angle), y: -Math.sin(imp.angle) }; // club head to hands
+      const lean = (Math.atan2(up.x * targetSign, -up.y) * 180) / Math.PI;
+      if (Math.abs(lean) < 45) {
+        metrics.push(metric('shaftLean', 'Shaft lean at impact', lean, '°', 'measured', 'How far the shaft leans toward the target at impact, from the tracked club. Positive means hands ahead of the ball.', [0, 15]));
+      }
+    }
+    // Club head speed straight from the club, only with slow-motion video.
+    if (shaft.fps >= 100) {
+      const around = head.filter((p) => Math.abs(p.t - impactT) <= 1.6 / shaft.fps).sort((a, b) => a.t - b.t);
+      const speeds: number[] = [];
+      for (let i = 1; i < around.length; i++) {
+        const dt = around[i].t - around[i - 1].t;
+        if (dt <= 0) continue;
+        const d = Math.hypot((around[i].x - around[i - 1].x) * w, (around[i].y - around[i - 1].y) * h) / pxPerM;
+        speeds.push((d / dt) * MS_TO_MPH);
+      }
+      const v = median(speeds);
+      if (Number.isFinite(v) && v > 40 && v < 140) clubSpeed = v;
+    }
+  } else {
+    // Swing plane: compare the shaft at hip height in the downswing with the shaft at address.
+    const addr = near(phases.address, 0.1);
+    let delivery = idx.impact;
+    for (let i = idx.top; i <= idx.impact; i++) {
+      if (T.hands[i].y >= T.hipMid[i].y) {
+        delivery = i;
+        break;
+      }
+    }
+    const del = near(frames[delivery].t, 0.05);
+    if (addr?.angle != null && del?.angle != null) {
+      const planeAddress = steepness(addr.angle);
+      const diff = steepness(del.angle) - planeAddress;
+      metrics.push(metric('shaftPlane', 'Shaft plane at address', planeAddress, '°', 'measured', 'Angle of the shaft from the ground at setup, from the tracked club.'));
+      metrics.push(
+        metric('downswingPlane', 'Downswing plane', diff, '°', 'measured', 'Shaft angle at hip height in the downswing compared with setup. Positive is steeper (over the top, tends toward an out-to-in path); negative is shallower (from the inside, tends toward in-to-out).', [-6, 6]),
+      );
+      if (diff > 8) fault = { title: 'Over the top', detail: `Your shaft was about ${Math.round(diff)}° steeper than at setup coming down, which tends to cut across the ball from out to in.`, severity: 'warn' };
+      else if (diff < -10) fault = { title: 'Stuck from the inside', detail: `Your shaft was about ${Math.round(-diff)}° flatter than at setup coming down, which tends toward an in-to-out path, pushes and hooks.`, severity: 'info' };
+    }
+  }
+  return { metrics, clubSpeed, fault, club };
 }
 
 function guessBallPosition(T: Tracks, i: number, faceOn: boolean, clubId: string): Vec {

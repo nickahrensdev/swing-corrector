@@ -139,6 +139,19 @@ export type SwingAnalysis = {
   faults: Fault[];
   /** Pixels per meter at the golfer, derived from their height. */
   pxPerM: number;
+  /** Club shaft tracking, when it was tried. */
+  club?: {
+    /** Share of frames where the shaft was seen. */
+    coverage: number;
+    /** Hands to club head, video pixels. */
+    lengthPx: number;
+    /** Shaft direction from the hands (radians, image coordinates) per frame, null where not seen. */
+    frames: { t: number; angle: number | null }[];
+    /** Club head positions (normalized) where the shaft was seen. */
+    head: { t: number; x: number; y: number }[];
+    /** Frame rate the shaft was sampled at around impact. */
+    fps: number;
+  };
 };
 
 export type SwingRecord = {

@@ -67,6 +67,10 @@ export class AnalyzerClient {
         this.pending.get(m.id)?.resolve({ frames: m.frames, fps: m.fps });
         this.pending.delete(m.id);
         break;
+      case 'shaft':
+        this.pending.get(m.id)?.resolve(m.frames);
+        this.pending.delete(m.id);
+        break;
       case 'ball':
         this.pending.get(m.id)?.resolve(m.result);
         this.pending.delete(m.id);
@@ -140,6 +144,14 @@ export class AnalyzerClient {
     targetSign: number;
   }): Promise<BallDetection> {
     return this.serial(() => this.request({ type: 'ball', ...opts }));
+  }
+
+  /** Scores possible club shaft directions around the hands in each frame. */
+  shaft(
+    opts: { frames: { t: number; hx: number; hy: number; unique: boolean }[]; lengthPx: number },
+    onProgress?: (p: number) => void,
+  ): Promise<{ t: number; scores: number[] }[]> {
+    return this.serial(() => this.request({ type: 'shaft', ...opts }, onProgress));
   }
 
   private request<T>(msg: Record<string, unknown>, onProgress?: (p: number) => void): Promise<T> {

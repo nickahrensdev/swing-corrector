@@ -9,12 +9,14 @@ const out = '.test-build';
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 execSync(
-  `npx tsc --ignoreConfig src/analysis/analyze.ts --outDir ${out} --module commonjs --target es2022 --skipLibCheck --strict`,
+  `npx tsc --ignoreConfig src/analysis/analyze.ts src/analysis/analyzerHtml.ts --outDir ${out} --module commonjs --target es2022 --skipLibCheck --strict`,
   { stdio: 'inherit' },
 );
 writeFileSync(`${out}/package.json`, '{"type":"commonjs"}');
 const require = createRequire(import.meta.url);
 const { analyzeSwing, findSwingWindows } = require(`../${out}/analyze.js`);
+const { trackShaft } = require(`../${out}/club.js`);
+const { ANALYZER_HTML } = require(`../${out}/analyzerHtml.js`);
 
 const W = 1080, H = 1920, S = 300, fps = 60, dur = 5;
 const sc = { x: 540, y: 800 };
@@ -106,6 +108,71 @@ assert.equal(found.length, 3, `three swings found in a session piece, got ${foun
 found.forEach((w, i) => near(w.peak, swingStarts[i] + 2.1, 0.4, `swing ${i + 1} peak`));
 const idle = session.map((f) => ({ t: f.t, lm: frameAt(0) }));
 assert.equal(findSwingWindows(idle, 8, W, H, 1.8, 60, false).length, 0, 'no swings in an idle piece');
+
+// --- Club shaft: score directions on drawn frames, then track a fast-turning shaft. ---
+{
+  const page = ANALYZER_HTML.match(/<script type="module">([\s\S]*)<\/script>/)[1];
+  const mod = { exports: {} };
+  new Function('module', page.slice(page.indexOf('const SHAFT_BINS'), page.indexOf('async function shaftPass')) + ';module.exports={shaftScores};')(mod);
+  const { shaftScores } = mod.exports;
+  const FW = 480, FH = 640;
+  let seed = 1;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const draw = (hx, hy, ang, L, elbows) => {
+    const d = new Uint8ClampedArray(FW * FH * 4);
+    for (let i = 0; i < FW * FH; i++) {
+      const n = rnd() * 30;
+      d[i * 4] = 60 + n; d[i * 4 + 1] = 120 + n; d[i * 4 + 2] = 70 + n; d[i * 4 + 3] = 255;
+    }
+    const line = (x0, y0, x1, y1, wdt, c) => {
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      for (let s2 = 0; s2 <= len; s2 += 0.5) {
+        const x = x0 + ((x1 - x0) * s2) / len, y = y0 + ((y1 - y0) * s2) / len;
+        for (let dx = -wdt; dx <= wdt; dx++) for (let dy = -wdt; dy <= wdt; dy++) {
+          const X = Math.round(x + dx), Y = Math.round(y + dy);
+          if (X < 0 || Y < 0 || X >= FW || Y >= FH) continue;
+          const i = (Y * FW + X) * 4;
+          d[i] = c; d[i + 1] = c; d[i + 2] = c;
+        }
+      }
+    };
+    for (const e of elbows) line(hx, hy, e[0], e[1], 6, 200); // forearms: thick and light
+    line(hx, hy, hx + Math.cos(ang) * L, hy + Math.sin(ang) * L, 1, 25); // shaft: thin and dark
+    return { width: FW, height: FH, data: d };
+  };
+  for (const [rate, step, count] of [[240, 8, 30], [60, 30, 12]]) {
+    const hx = 240, hy = 300, L = 180, truth = [], sf = [], excl = [];
+    for (let i = 0; i < count; i++) {
+      const ang = ((100 - i * step) * Math.PI) / 180;
+      const el = [ang + 2.8, ang + 3.5].map((b) => [hx + Math.cos(b) * 110, hy + Math.sin(b) * 110]);
+      truth.push(ang);
+      sf.push({ t: i / rate, scores: shaftScores(draw(hx, hy, ang, L, el), hx, hy, L) });
+      excl.push(el.map((e) => Math.atan2(e[1] - hy, e[0] - hx)));
+    }
+    const tr = trackShaft(sf, excl);
+    assert.ok(tr.coverage > 0.9, `shaft seen in most frames at ${rate} fps`);
+    tr.frames.forEach((f, i) => {
+      if (f.angle === null) return;
+      const err = Math.abs(((((f.angle - truth[i]) * 180) / Math.PI + 540) % 360) - 180);
+      assert.ok(err < 4, `shaft angle within 4 degrees at ${rate} fps (frame ${i} off by ${err.toFixed(1)})`);
+    });
+  }
+
+  // Club numbers from a tracked shaft on the synthetic face-on swing: the shaft extends the arm line.
+  const track = { frames: [], coverage: 1 };
+  // Address frames too, so impact can be timed from the shaft.
+  for (let t = 0.5; t < 1.0; t += 1 / 30) track.frames.push({ t, angle: Math.PI / 2, conf: 1 });
+  for (let t = 1.85; t <= 2.28; t += 1 / 240) {
+    const ang = handAngle(t);
+    track.frames.push({ t, angle: Math.atan2(Math.cos(ang), -Math.sin(ang)), conf: 1 });
+  }
+  const withClub = analyzeSwing({ frames, fps, width: W, height: H, setup, ball, shaft: { track, lengthPx: 0.99 * S, fps: 240 } });
+  const cm = (k) => withClub.swingMetrics.concat(withClub.ballMetrics).find((x) => x.key === k);
+  near(cm('shaftLean').value, 0, 2, 'shaft lean at impact');
+  assert.equal(cm('clubSpeed').confidence, 'measured', 'club speed measured from the club');
+  // The synthetic swing brakes hard right after impact, so only check a plausible range.
+  assert.ok(cm('clubSpeed').value > 40 && cm('clubSpeed').value < 140, `measured club speed in range (${cm('clubSpeed').value})`);
+}
 
 rmSync(out, { recursive: true, force: true });
 console.log('Swing analysis checks passed.');

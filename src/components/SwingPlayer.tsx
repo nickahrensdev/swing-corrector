@@ -39,7 +39,7 @@ export function SwingPlayer({
   const [t, setT] = useState(clip.start);
   const [rate, setRateState] = useState(0.25);
   const [box, setBox] = useState({ w: 0, h: 0 });
-  const [layers, setLayers] = useState({ skeleton: true, hands: true, tracer: true });
+  const [layers, setLayers] = useState({ skeleton: true, hands: true, tracer: true, club: true });
   const barWidth = useRef(1);
   const start = clip.start;
   const end = clip.end;
@@ -95,6 +95,28 @@ export function SwingPlayer({
   const py = (y: number) => rect.y + y * rect.h;
   const pose = layers.skeleton ? poseAt(analysis.frames, t) : null;
   const projected = analysis.ballDetected === false;
+  const club = analysis.club && analysis.club.coverage > 0 ? analysis.club : null;
+  // Shaft line: from the hands along the nearest tracked shaft direction.
+  const shaftLine = (() => {
+    if (!club || !layers.club) return null;
+    const lm = poseAt(analysis.frames, t);
+    if (!lm) return null;
+    let best: { t: number; angle: number | null } | null = null;
+    for (const f of club.frames) {
+      if (f.angle === null) continue;
+      if (!best || Math.abs(f.t - t) < Math.abs(best.t - t)) best = f;
+    }
+    if (!best || best.angle === null || Math.abs(best.t - t) > 0.05) return null;
+    const hx = ((lm[15].x + lm[16].x) / 2) * analysis.width;
+    const hy = ((lm[15].y + lm[16].y) / 2) * analysis.height;
+    return {
+      x1: hx / analysis.width,
+      y1: hy / analysis.height,
+      x2: (hx + Math.cos(best.angle) * club.lengthPx) / analysis.width,
+      y2: (hy + Math.sin(best.angle) * club.lengthPx) / analysis.height,
+    };
+  })();
+  const headTrail = club && layers.club ? club.head.filter((p) => p.t <= t && p.t >= analysis.phases.top - 0.05) : [];
   const handTrail = layers.hands ? analysis.handPath.filter((p) => p.t <= t) : [];
   const impact = analysis.phases.impact;
   // Compress the whole modeled flight into the time left in the clip after impact.
@@ -148,6 +170,26 @@ export function SwingPlayer({
                 strokeLinejoin="round"
               />
             </>
+          )}
+          {headTrail.length > 1 && (
+            <Polyline
+              points={headTrail.map((p) => `${px(p.x)},${py(p.y)}`).join(' ')}
+              stroke="#E879F9"
+              strokeWidth={2}
+              strokeOpacity={0.9}
+              fill="none"
+            />
+          )}
+          {shaftLine && (
+            <Line
+              x1={px(shaftLine.x1)}
+              y1={py(shaftLine.y1)}
+              x2={px(shaftLine.x2)}
+              y2={py(shaftLine.y2)}
+              stroke="#E879F9"
+              strokeWidth={4}
+              strokeLinecap="round"
+            />
           )}
           {pose &&
             SKELETON_EDGES.map(([a, b]) => {
@@ -218,6 +260,7 @@ export function SwingPlayer({
       <View style={styles.row}>
         <Ctl label="Skeleton" on={layers.skeleton} onPress={() => setLayers({ ...layers, skeleton: !layers.skeleton })} />
         <Ctl label="Hand path" on={layers.hands} onPress={() => setLayers({ ...layers, hands: !layers.hands })} />
+        {club && <Ctl label="Club" on={layers.club} onPress={() => setLayers({ ...layers, club: !layers.club })} />}
         {analysis.tracer.length > 0 && (
           <Ctl label={projected ? 'Projected tracer' : 'Tracer'} on={layers.tracer} onPress={() => setLayers({ ...layers, tracer: !layers.tracer })} />
         )}

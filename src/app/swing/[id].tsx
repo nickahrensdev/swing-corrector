@@ -152,6 +152,7 @@ export default function SwingScreen() {
               {rec.setup.handedness === 'right' ? 'right-handed' : 'left-handed'}. Tap a number for details.
             </Body>
             <MetricGrid metrics={analysis.swingMetrics} />
+            <Body muted>{clubNote(analysis)}</Body>
           </Card>
 
           {analysis.ballDetected === false ? (
@@ -195,6 +196,16 @@ export default function SwingScreen() {
       )}
     </ScrollView>
   );
+}
+
+function clubNote(a: SwingAnalysis) {
+  const c = a.club;
+  if (!c) return 'The club was not tracked for this swing. Analyze it again to try.';
+  const pct = Math.round(c.coverage * 100);
+  if (c.coverage < 0.35) {
+    return `The club shaft was only found in ${pct}% of frames, so no club numbers are shown. A plain background, good light and slow-motion video help.`;
+  }
+  return `The club shaft (pink) was found in ${pct}% of frames${c.fps >= 100 ? `, sampled at about ${Math.round(c.fps)} frames a second around impact` : ''}. Check that the pink line sits on your shaft before trusting the club numbers.${c.fps < 100 ? ' Film face-on in slow motion to also measure club speed from the club.' : ''}`;
 }
 
 const styles = StyleSheet.create({

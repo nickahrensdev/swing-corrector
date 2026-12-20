@@ -9,8 +9,10 @@
  * Messages in (object): {type:'load', blob} | {type:'load-url', url} | {type:'chunk', data} | {type:'load-chunks', mime}
  *   | {type:'pose', id, start, end, fps, mode:'coarse'|'dense'}
  *   | {type:'ball', id, address, impact, fps, roi, expectedR, faceOn, targetSign}
+ *   | {type:'shaft', id, frames:[{t, hx, hy}], lengthPx}  (hands normalized, shaft length in video pixels)
  * Messages out: {type:'ready'} | {type:'loaded', duration, width, height} | {type:'need-bytes'} | {type:'progress', id, value}
- *   | {type:'pose', id, frames, fps} | {type:'ball', id, result} | {type:'error', id, message}
+ *   | {type:'pose', id, frames, fps} | {type:'ball', id, result} | {type:'shaft', id, frames:[{t, scores}]}
+ *   | {type:'error', id, message}
  */
 export const MEDIAPIPE_VERSION = '1.5.0';
 
@@ -256,6 +258,55 @@ async function ballPass(m) {
   send({ type: 'ball', id: m.id, result });
 }
 
+// ---------- club shaft ----------
+// For each frame, score 120 directions (3 degrees apart) out from the hands by how much they
+// look like a thin line: bright or dark compared with both sides, along the whole shaft.
+const SHAFT_BINS = 120;
+function shaftScores(img, hx, hy, L) {
+  const W = img.width, H = img.height, d = img.data;
+  const lum = (x, y) => {
+    x = Math.round(x); y = Math.round(y);
+    if (x < 0 || y < 0 || x >= W || y >= H) return -1;
+    const i = (y * W + x) * 4;
+    return (d[i] + d[i + 1] + d[i + 2]) / 3;
+  };
+  const out = new Array(SHAFT_BINS).fill(0);
+  for (let b = 0; b < SHAFT_BINS; b++) {
+    const a = (b * Math.PI * 2) / SHAFT_BINS;
+    const ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux;
+    let best = 0;
+    for (const off of [2, 4, 7]) {
+      let s = 0, n = 0;
+      for (let k = 0; k < 20; k++) {
+        const r = L * (0.25 + (0.75 * k) / 19);
+        const px = hx + ux * r, py = hy + uy * r;
+        const c = lum(px, py), p1 = lum(px + nx * off, py + ny * off), p2 = lum(px - nx * off, py - ny * off);
+        if (c < 0 || p1 < 0 || p2 < 0) continue;
+        // A ridge (line) differs from both sides; an edge only from one, so subtract the side difference.
+        s += Math.abs(2 * c - p1 - p2) / 2 - Math.abs(p1 - p2) / 2;
+        n++;
+      }
+      if (n >= 8) best = Math.max(best, s / n);
+    }
+    out[b] = +best.toFixed(1);
+  }
+  return out;
+}
+
+async function shaftPass(m) {
+  const out = [];
+  lastTiny = null;
+  for (let i = 0; i < m.frames.length; i++) {
+    const f = m.frames[i];
+    await seek(f.t);
+    if (f.unique && isDuplicateFrame()) continue;
+    const img = grab();
+    out.push({ t: f.t, scores: shaftScores(img, f.hx * img.width, f.hy * img.height, m.lengthPx * scale) });
+    if (i % 5 === 0) send({ type: 'progress', id: m.id, value: i / m.frames.length });
+  }
+  send({ type: 'shaft', id: m.id, frames: out });
+}
+
 async function handle(m) {
   try {
     if (!m || typeof m !== 'object') return;
@@ -265,6 +316,7 @@ async function handle(m) {
     else if (m.type === 'load-chunks') { const blob = new Blob(chunks, { type: m.mime || 'video/mp4' }); chunks = []; await load(blob); }
     else if (m.type === 'pose') await posePass(m);
     else if (m.type === 'ball') await ballPass(m);
+    else if (m.type === 'shaft') await shaftPass(m);
   } catch (e) {
     send({ type: 'error', id: m && m.id, message: String((e && e.message) || e) });
   }

@@ -1,6 +1,8 @@
 import { analyzeSwing, findSwingWindows } from './analyze';
+import { trackShaft } from './club';
 import type { AnalyzerClient } from './client';
 import { club } from './clubs';
+import { poseAt } from './geometry';
 import { LM, type BallDetection, type SwingAnalysis, type SwingRecord, type SwingSetup } from './types';
 import * as store from '@/storage/storage';
 import type { VideoInput } from '@/storage/types';
@@ -87,6 +89,14 @@ export async function analyzeRecord(client: AnalyzerClient, rec: SwingRecord, st
     }
     if (ball) analysis = analyzeSwing({ ...base, ball });
 
+    status('Looking for the club', 0);
+    try {
+      const shaft = await trackClub(client, analysis, rec.setup, (p) => status('Looking for the club', p));
+      if (shaft) analysis = analyzeSwing({ ...base, ball, shaft });
+    } catch {
+      // Club tracking is a bonus; keep the analysis without it.
+    }
+
     await store.saveAnalysis(rec.id, analysis);
     const m = (k: string) => [...analysis.swingMetrics, ...analysis.ballMetrics].find((x) => x.key === k)?.value ?? null;
     const updated: SwingRecord = {
@@ -101,6 +111,41 @@ export async function analyzeRecord(client: AnalyzerClient, rec: SwingRecord, st
     await store.saveSwing({ ...rec, status: 'failed', error: e instanceof Error ? e.message : String(e) });
     throw e;
   }
+}
+
+/**
+ * Samples the shaft around the hands: every frame the video has between the top and just after
+ * impact (up to 240 per second, so slow-motion clips help), and 30 per second elsewhere.
+ */
+async function trackClub(client: AnalyzerClient, a: SwingAnalysis, setup: SwingSetup, onProgress: (p: number) => void) {
+  const { address, top, impact, finish } = a.phases;
+  const fastStart = top - 0.05;
+  const fastEnd = impact + 0.08;
+  const times: { t: number; unique: boolean }[] = [];
+  for (let t = address; t < fastStart; t += 1 / 30) times.push({ t, unique: false });
+  for (let t = fastStart; t <= fastEnd; t += 1 / 240) times.push({ t, unique: true });
+  for (let t = fastEnd + 1 / 30; t <= finish; t += 1 / 30) times.push({ t, unique: false });
+
+  const samples: { t: number; hx: number; hy: number; unique: boolean; exclude: number[] }[] = [];
+  for (const { t, unique } of times) {
+    const lm = poseAt(a.frames, t);
+    if (!lm) continue;
+    const lw = lm[LM.leftWrist];
+    const rw = lm[LM.rightWrist];
+    const hx = (lw.x + rw.x) / 2;
+    const hy = (lw.y + rw.y) / 2;
+    // Ignore directions along the forearms, which also look like lines.
+    const exclude = [LM.leftElbow, LM.rightElbow].map((e) => Math.atan2((lm[e].y - hy) * a.height, (lm[e].x - hx) * a.width));
+    samples.push({ t, hx, hy, unique, exclude });
+  }
+  if (samples.length < 10) return null;
+  const lengthPx = Math.max(10, (club(setup.club).lengthM - 0.15) * a.pxPerM);
+  const res = await client.shaft({ frames: samples.map(({ t, hx, hy, unique }) => ({ t, hx, hy, unique })), lengthPx }, onProgress);
+  const byT = new Map(samples.map((s) => [s.t, s.exclude]));
+  const track = trackShaft(res, res.map((r) => byT.get(r.t) ?? []));
+  const fastCount = res.filter((r) => r.t >= fastStart && r.t <= fastEnd).length;
+  const fps = fastCount / Math.max(0.01, fastEnd - fastStart);
+  return { track, lengthPx, fps };
 }
 
 function ballRequest(a: SwingAnalysis, setup: SwingSetup) {

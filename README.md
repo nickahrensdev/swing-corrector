@@ -10,6 +10,7 @@ A React Native (Expo) app that records a golf swing with your phone and breaks i
 - **Swing metrics**: tempo, backswing and downswing time, hand speed, shoulder and hip turn, X-factor, lead arm at the top, head movement, spine tilt and posture change, knee flex, hip sway and slide, finish balance (face-on), early extension (down the line).
 - **Ball metrics**: club speed, ball speed, smash factor, launch, spin, carry, total and peak height, plus a side-view flight chart.
 - **What to work on**: plain-language notes when a number is outside the usual range.
+- **Club tracking (experimental).** The app looks for the club shaft around your hands in every frame and draws it in pink with the club head's path. When it finds the shaft often enough it adds: from down the line, your shaft plane at address and your downswing plane (steeper = over the top, flatter = from the inside); from face-on, shaft lean at impact and, with slow-motion video, club speed measured from the club head itself. Check that the pink line sits on your shaft before trusting these numbers.
 - **Practice swings work too.** Swings are found from your hand speed, not the ball. If no ball is found, or the ball never leaves its spot, the swing is marked *No ball detected*. Instead of ball numbers it shows a **projected** shot: club speed, projected carry, total and peak height, and a dashed straight tracer, all from your hand speed and typical numbers for the club. Direction can't be projected because the phone can't see the club face or path. All the body analysis still applies.
 
 Golf first; baseball is planned next.
@@ -24,12 +25,13 @@ Every number in the app is tagged **Measured** or **Estimated**.
 | Angles (lead arm, spine, knee) | 2D keypoints | Good, but a 2D view of a 3D body. Camera angle matters |
 | Distances (head, hips) and hand speed | Keypoints, scaled from your height | Fair; a wrong height setting skews them |
 | Shoulder and hip turn, X-factor | How wide the shoulders/hips look on camera | Estimate |
-| Club speed | Hand speed times a club-length factor | Estimate (the club head is a blur at phone frame rates) |
+| Club speed | Hand speed times a club-length factor; measured from the tracked club head in face-on slow-motion video | Estimate unless marked Measured |
+| Shaft plane, downswing plane, shaft lean | Tracked club shaft | Measured when the shaft is found; experimental |
 | Ball speed, launch | Club speed × typical smash factor, typical launch. If the ball is seen leaving in a face-on video, launch (and sometimes speed) are measured from it | Estimate unless marked Measured |
 | Spin | Typical for the club | Estimate; a phone camera cannot see spin |
 | Carry, total, apex, tracer | Ball-flight model (drag + lift), no wind, sea level, no side spin | Estimate |
 
-A single phone camera can't measure club path, face angle, attack angle, spin or curve, so the tracer always flies straight.
+A single phone camera can't measure face angle, exact club path, attack angle, spin or curve, so the tracer always flies straight. The downswing plane only shows the tendency of your path.
 Filming in your phone's slow-motion mode (120 or 240 fps) and importing the clip gives much better timing and a better chance of seeing the ball.
 
 ## Session mode notes
