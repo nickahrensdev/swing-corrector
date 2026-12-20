@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAnalyzer } from '@/components/AnalyzerHost';
-import { formatTime, SessionStats } from '@/components/SessionStats';
+import { formatTime, LastSwing, SessionStats } from '@/components/SessionStats';
 import { Body, Button, Segmented } from '@/components/ui';
 import { setPending } from '@/state/pending';
 import { addSessionPiece, SESSION_PIECE_SECONDS, startSession, stopSessionRecording } from '@/state/session';
@@ -162,6 +162,11 @@ export default function Record() {
           <SessionStats compact />
         </View>
       )}
+      {phase === 'recording' && session && (
+        <View style={styles.lastWrap} pointerEvents="none">
+          <LastSwing />
+        </View>
+      )}
 
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 16 }]}>
         {phase === 'idle' && (
@@ -214,6 +219,7 @@ const styles = StyleSheet.create({
   hintSmall: { color: '#fffc', textAlign: 'center', fontSize: 13, paddingHorizontal: 24 },
   count: { color: '#fff', fontSize: 120, fontWeight: '900', textShadowColor: '#000', textShadowRadius: 12 },
   sessionTag: { position: 'absolute', right: 16, top: 120, backgroundColor: '#000a', padding: 10, borderRadius: 10, gap: 4, alignItems: 'flex-end' },
+  lastWrap: { position: 'absolute', left: 16, top: 200 },
   rec: { color: C.bad, fontWeight: '900', fontSize: 22, fontVariant: ['tabular-nums'] },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', gap: 12, backgroundColor: '#0006', paddingTop: 12 },
   optRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },

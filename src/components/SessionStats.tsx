@@ -10,6 +10,41 @@ export function formatTime(sec: number) {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+/** The newest analyzed swing, shown over the camera while the session keeps recording. */
+export function LastSwing() {
+  const s = useSession();
+  const l = s?.lastSwing;
+  if (!s) return null;
+  const pending = s.swingsFound - s.swingsAnalyzed - s.swingsFailed;
+  return (
+    <View style={styles.last}>
+      {l ? (
+        <>
+          <Text style={styles.lastTitle}>Last swing · {l.title.split(' · ').pop()}</Text>
+          <View style={styles.row}>
+            <Mini label="Tempo" value={l.tempo ? `${l.tempo.toFixed(1)}:1` : '–'} />
+            <Mini label="Club mph*" value={l.clubSpeedMph ? `${Math.round(l.clubSpeedMph)}` : '–'} />
+            <Mini label="Carry yd*" value={l.carryYd ? `${Math.round(l.carryYd)}` : '–'} />
+          </View>
+          <Text style={styles.lastTip}>{l.tip ?? 'Nothing big stands out'}</Text>
+        </>
+      ) : (
+        <Text style={styles.lastTip}>Your first swing shows up here about half a minute after you hit it.</Text>
+      )}
+      {pending > 0 && <Text style={styles.lastTip}>Analyzing {pending} more…</Text>}
+    </View>
+  );
+}
+
+function Mini({ label, value }: { label: string; value: string }) {
+  return (
+    <View>
+      <Text style={styles.miniValue}>{value}</Text>
+      <Text style={styles.miniLabel}>{label}</Text>
+    </View>
+  );
+}
+
 /** Live progress of the current practice session. */
 export function SessionStats({ compact }: { compact?: boolean }) {
   const s = useSession();
@@ -57,4 +92,9 @@ const styles = StyleSheet.create({
   value: { color: C.text, fontSize: 26, fontWeight: '800' },
   label: { color: C.sub, fontSize: 12 },
   status: { color: C.sub, fontSize: 13 },
+  last: { backgroundColor: '#000b', padding: 12, borderRadius: 12, gap: 6, maxWidth: 320 },
+  lastTitle: { color: C.accent, fontWeight: '800' },
+  lastTip: { color: '#fffd', fontSize: 13 },
+  miniValue: { color: '#fff', fontSize: 22, fontWeight: '800' },
+  miniLabel: { color: '#fffa', fontSize: 11 },
 });

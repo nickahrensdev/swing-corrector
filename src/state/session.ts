@@ -6,7 +6,8 @@ import type { SwingSetup } from '@/analysis/types';
 import type { VideoInput } from '@/storage/types';
 
 /** How long each recorded piece of a session is, in seconds. */
-export const SESSION_PIECE_SECONDS = 60;
+// Shorter pieces mean each swing shows up sooner; each break between pieces is a fraction of a second.
+export const SESSION_PIECE_SECONDS = 30;
 
 export type SessionState = {
   id: string;
@@ -20,6 +21,15 @@ export type SessionState = {
   swingsFailed: number;
   status: string;
   error: string | null;
+  /** The most recently analyzed swing, shown live on the recording screen. */
+  lastSwing: {
+    id: string;
+    title: string;
+    tempo: number | null;
+    clubSpeedMph: number | null;
+    carryYd: number | null;
+    tip: string | null;
+  } | null;
 };
 
 let state: SessionState | null = null;
@@ -54,6 +64,7 @@ export function startSession(analyzer: AnalyzerClient, setup: SwingSetup): Sessi
     swingsFailed: 0,
     status: 'Recording',
     error: null,
+    lastSwing: null,
   };
   listeners.forEach((l) => l());
   return state;
@@ -99,8 +110,20 @@ async function work() {
         emit({ swingsFound: (state?.swingsFound ?? 0) + records.length });
         for (const rec of records) {
           try {
-            await analyzeRecord(client, rec, (t) => emit({ status: `${rec.title}: ${t.toLowerCase()}` }));
-            emit({ swingsAnalyzed: (state?.swingsAnalyzed ?? 0) + 1 });
+            const a = await analyzeRecord(client, rec, (t) => emit({ status: `${rec.title}: ${t.toLowerCase()}` }));
+            const m = (k: string) => [...a.swingMetrics, ...a.ballMetrics].find((x) => x.key === k)?.value ?? null;
+            const top = a.faults.find((f) => f.severity === 'warn') ?? null;
+            emit({
+              swingsAnalyzed: (state?.swingsAnalyzed ?? 0) + 1,
+              lastSwing: {
+                id: rec.id,
+                title: rec.title,
+                tempo: m('tempo'),
+                clubSpeedMph: m('clubSpeed'),
+                carryYd: m('carry'),
+                tip: top ? top.title : null,
+              },
+            });
           } catch {
             emit({ swingsFailed: (state?.swingsFailed ?? 0) + 1 });
           }

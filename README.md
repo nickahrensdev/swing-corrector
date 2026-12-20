@@ -2,7 +2,7 @@
 
 A React Native (Expo) app that records a golf swing with your phone and breaks it down:
 
-- **Record a whole practice session.** Choose *Whole session*, leave the phone recording and keep hitting. The app records in one-minute pieces, finds every swing in each piece, cuts it out and analyzes it on its own while you practice. Swings from a session are grouped together, with previous/next buttons to step through them.
+- **Record a whole practice session.** Choose *Whole session*, leave the phone recording and keep hitting. The app records in 30-second pieces, finds every swing in each piece, cuts it out and analyzes it on its own while you practice. The latest swing's tempo, club speed, carry and main fault show on the recording screen about half a minute after you hit it. Swings from a session are grouped together, with previous/next buttons to step through them.
 - **Record or import** a single swing. Several swings in one imported video are also split up and analyzed one by one.
 - **Slow-motion playback** at 1×, ½×, ¼× and 0.1×, frame-by-frame stepping, a scrubber, and jump buttons for address, top, impact and finish.
 - **Stick-figure overlay**: a pose skeleton (MediaPipe Pose, 33 keypoints) drawn on the video, lead side in green and trail side in blue, plus the path your hands take.
