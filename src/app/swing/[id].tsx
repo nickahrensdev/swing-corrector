@@ -223,6 +223,9 @@ function qualityWarning(a: SwingAnalysis): string | null {
 }
 
 function clubNote(a: SwingAnalysis) {
+  if (a.clubSkipped === 'not-found') {
+    return 'The club was not tracked: the shaft could not be picked out clearly at address, so no club line or club numbers are shown. A plain background behind the club and good light help.';
+  }
   if (a.clubSkipped === 'too-small') return 'The club was not tracked: you are too small in this video for the shaft to show up.';
   const c = a.club;
   if (!c) return 'The club was not tracked for this swing. Analyze it again to try.';

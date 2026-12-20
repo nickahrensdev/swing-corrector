@@ -140,7 +140,7 @@ export type SwingAnalysis = {
   /** Pixels per meter at the golfer, derived from their height. */
   pxPerM: number;
   /** Why club tracking was skipped, if it was. */
-  clubSkipped?: 'too-small';
+  clubSkipped?: 'too-small' | 'not-found';
   /** Club shaft tracking, when it was tried. */
   club?: {
     /** Share of frames where the shaft was seen. */

@@ -26,7 +26,12 @@ export type Exclusion = number | { a: number; deg: number };
 /**
  * @param exclude per frame, directions to ignore, such as along the forearms (plain numbers get ±15°).
  */
-export function trackShaft(frames: ShaftFrame[], exclude: Exclusion[][]): ShaftTrack {
+export function trackShaft(
+  frames: ShaftFrame[],
+  exclude: Exclusion[][],
+  /** Per frame, the only directions allowed (radians, from..to clockwise), or null for any. */
+  allow?: ([number, number] | null)[],
+): ShaftTrack {
   const n = frames.length;
   if (!n) return { frames: [], coverage: 0 };
   // Normalize each frame's scores: 0 at the median direction, 1 at the best one.
@@ -37,6 +42,14 @@ export function trackShaft(frames: ShaftFrame[], exclude: Exclusion[][]): ShaftT
       const half = Math.round((typeof e === 'number' ? 15 : e.deg) / 3);
       const c = Math.round((((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) / BIN);
       for (let k = -half; k <= half; k++) s[(c + k + SHAFT_BINS) % SHAFT_BINS] = 0;
+    }
+    const range = allow?.[i];
+    if (range) {
+      for (let b = 0; b < SHAFT_BINS; b++) {
+        const a = b * BIN;
+        const inside = range[0] <= range[1] ? a >= range[0] && a <= range[1] : a >= range[0] || a <= range[1];
+        if (!inside) s[b] = 0;
+      }
     }
     const sorted = s.slice().sort((a, b) => a - b);
     const med = sorted[Math.floor(sorted.length / 2)];

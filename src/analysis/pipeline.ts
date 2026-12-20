@@ -103,7 +103,8 @@ export async function analyzeRecord(client: AnalyzerClient, rec: SwingRecord, st
       status('Looking for the club', 0);
       try {
         const shaft = await trackClub(client, analysis, rec.setup, (p) => status('Looking for the club', p));
-        if (shaft) analysis = analyzeSwing({ ...base, ball, shaft });
+        if (shaft === 'not-found') analysis = { ...analysis, clubSkipped: 'not-found' };
+        else if (shaft) analysis = analyzeSwing({ ...base, ball, shaft });
       } catch {
         // Club tracking is a bonus; keep the analysis without it.
       }
@@ -162,7 +163,18 @@ async function trackClub(client: AnalyzerClient, a: SwingAnalysis, setup: SwingS
   const lengthPx = Math.max(10, (club(setup.club).lengthM - 0.15) * a.pxPerM);
   const res = await client.shaft({ frames: samples.map(({ t, hx, hy, unique }) => ({ t, hx, hy, unique })), lengthPx }, onProgress);
   const byT = new Map(samples.map((s) => [s.t, s.exclude]));
-  const track = trackShaft(res, res.map((r) => byT.get(r.t) ?? []));
+  // At address and at impact the club head is below the hands, so only look downward then.
+  const down: [number, number] = [(40 * Math.PI) / 180, (140 * Math.PI) / 180];
+  const mustPointDown = (t: number) => t <= a.phases.takeaway + 0.03 || Math.abs(t - a.phases.impact) <= 0.04;
+  const track = trackShaft(
+    res,
+    res.map((r) => byT.get(r.t) ?? []),
+    res.map((r) => (mustPointDown(r.t) ? down : null)),
+  );
+  // If the shaft wasn't clearly seen hanging down at address, the rest can't be trusted either.
+  const setupFrames = track.frames.filter((f) => f.t <= a.phases.takeaway + 0.03);
+  const seenAtSetup = setupFrames.filter((f) => f.angle !== null).length / Math.max(1, setupFrames.length);
+  if (setupFrames.length >= 3 && seenAtSetup < 0.5) return 'not-found' as const;
   const fastCount = res.filter((r) => r.t >= fastStart && r.t <= fastEnd).length;
   const fps = fastCount / Math.max(0.01, fastEnd - fastStart);
   return { track, lengthPx, fps };

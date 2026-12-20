@@ -288,7 +288,8 @@ function shaftScores(img, hx, hy, L) {
     const a = (b * Math.PI * 2) / SHAFT_BINS;
     const ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux;
     let best = 0;
-    for (const off of [2, 4, 7]) {
+    // Small side offsets favor a thin shaft over wide shapes like legs.
+    for (const off of [2, 3, 5]) {
       let s = 0, n = 0;
       for (let k = 0; k < 20; k++) {
         const r = L * (0.25 + (0.75 * k) / 19);
