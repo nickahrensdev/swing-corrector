@@ -6,7 +6,7 @@ import type { FlightModel } from '@/analysis/types';
 import { C } from '@/theme';
 
 /** Side view (height vs distance) and top view (offline vs distance) of the modeled flight. */
-export function FlightChart({ flight }: { flight: FlightModel }) {
+export function FlightChart({ flight, projected }: { flight: FlightModel; projected?: boolean }) {
   const [w, setW] = useState(0);
   const maxX = Math.max(50, Math.ceil(flight.totalYd / 50) * 50);
   const maxY = Math.max(20, Math.ceil(flight.apexYd / 10) * 10);
@@ -35,6 +35,7 @@ export function FlightChart({ flight }: { flight: FlightModel }) {
             points={flight.side.map((p) => `${sx(p.x)},${sy(p.y)}`).join(' ')}
             stroke={C.tracer}
             strokeWidth={3}
+            strokeDasharray={projected ? '8 6' : undefined}
             fill="none"
           />
           <Line
@@ -49,7 +50,9 @@ export function FlightChart({ flight }: { flight: FlightModel }) {
         </Svg>
       )}
       <Text style={{ color: C.muted, fontSize: 12 }}>
-        Side view in yards. The dashed part is roll. This flight is modeled, not tracked.
+        {projected
+          ? 'Side view in yards. Projected from your swing alone; no ball was hit.'
+          : 'Side view in yards. The dashed part is roll. This flight is modeled, not tracked.'}
       </Text>
     </View>
   );

@@ -24,7 +24,10 @@ export function LastSwing() {
           <View style={styles.row}>
             <Mini label="Tempo" value={l.tempo ? `${l.tempo.toFixed(1)}:1` : '–'} />
             {l.noBall ? (
-              <Mini label="Ball" value="No ball detected" />
+              <>
+                <Mini label="Ball" value="None" />
+                <Mini label="Projected yd" value={l.carryYd ? `~${Math.round(l.carryYd)}` : '–'} />
+              </>
             ) : (
               <>
                 <Mini label="Club mph*" value={l.clubSpeedMph ? `${Math.round(l.clubSpeedMph)}` : '–'} />

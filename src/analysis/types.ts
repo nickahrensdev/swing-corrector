@@ -72,7 +72,7 @@ export type Phases = Record<PhaseName, number>;
  * - measured: read directly from the pose or pixels in the video
  * - estimated: derived from measurements with a physical model or typical values
  */
-export type Confidence = 'measured' | 'estimated';
+export type Confidence = 'measured' | 'estimated' | 'projected';
 
 export type Metric = {
   key: string;
@@ -127,7 +127,8 @@ export type SwingAnalysis = {
   ball: BallDetection;
   /**
    * False when no ball was found at address or it never left its spot (a practice swing).
-   * Ball numbers and the tracer are then left out. Missing on older saved analyses (treat as true).
+   * The shot is then projected from the swing alone: carry and a straight tracer, labeled as a projection.
+   * Missing on older saved analyses (treat as true).
    */
   ballDetected?: boolean;
   flight: FlightModel;

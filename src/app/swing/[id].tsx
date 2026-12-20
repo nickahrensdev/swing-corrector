@@ -161,8 +161,13 @@ export default function SwingScreen() {
                 {analysis.ball.address
                   ? 'A ball was sitting there but it did not move, so this looks like a practice swing.'
                   : 'No ball was found in the video, so this is treated as a practice swing.'}{' '}
-                Club speed, ball numbers and the tracer are left out. Your body numbers above still apply.
+                Here is where this swing would likely have sent a ball, worked out from your hand speed and typical numbers
+                for a {spec.name.toLowerCase()}. The phone cannot see the club face or path, so the projection always flies
+                straight, and the distance is a rough guess.
               </Body>
+              <MetricGrid metrics={analysis.ballMetrics} />
+              <Label>Projected flight</Label>
+              <FlightChart flight={analysis.flight} projected />
             </Card>
           ) : (
             <Card>

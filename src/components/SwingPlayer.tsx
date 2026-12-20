@@ -94,6 +94,7 @@ export function SwingPlayer({
   const px = (x: number) => rect.x + x * rect.w;
   const py = (y: number) => rect.y + y * rect.h;
   const pose = layers.skeleton ? poseAt(analysis.frames, t) : null;
+  const projected = analysis.ballDetected === false;
   const handTrail = layers.hands ? analysis.handPath.filter((p) => p.t <= t) : [];
   const impact = analysis.phases.impact;
   // Compress the whole modeled flight into the time left in the clip after impact.
@@ -141,6 +142,7 @@ export function SwingPlayer({
                 points={flightShown.map((p) => `${px(p.x)},${py(p.y)}`).join(' ')}
                 stroke={C.tracer}
                 strokeWidth={3}
+                strokeDasharray={projected ? '8 6' : undefined}
                 fill="none"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -217,7 +219,7 @@ export function SwingPlayer({
         <Ctl label="Skeleton" on={layers.skeleton} onPress={() => setLayers({ ...layers, skeleton: !layers.skeleton })} />
         <Ctl label="Hand path" on={layers.hands} onPress={() => setLayers({ ...layers, hands: !layers.hands })} />
         {analysis.tracer.length > 0 && (
-          <Ctl label="Tracer" on={layers.tracer} onPress={() => setLayers({ ...layers, tracer: !layers.tracer })} />
+          <Ctl label={projected ? 'Projected tracer' : 'Tracer'} on={layers.tracer} onPress={() => setLayers({ ...layers, tracer: !layers.tracer })} />
         )}
       </View>
     </View>

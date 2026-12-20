@@ -34,8 +34,12 @@ export function MetricGrid({ metrics }: { metrics: Metric[] }) {
             {m.label}
           </Text>
           <Text style={[styles.value, { color: tone(m) }]}>{fmt(m)}</Text>
-          <Text style={[styles.badge, m.confidence === 'measured' ? styles.measured : styles.estimated]}>
-            {m.confidence === 'measured' ? 'Measured' : 'Estimated'}
+          <Text
+            style={[
+              styles.badge,
+              m.confidence === 'measured' ? styles.measured : m.confidence === 'projected' ? styles.projected : styles.estimated,
+            ]}>
+            {m.confidence === 'measured' ? 'Measured' : m.confidence === 'projected' ? 'Projected' : 'Estimated'}
           </Text>
           {m.target && (
             <Text style={styles.target}>
@@ -66,6 +70,7 @@ const styles = StyleSheet.create({
   badge: { alignSelf: 'flex-start', fontSize: 10, fontWeight: '800', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, overflow: 'hidden' },
   measured: { color: '#05210F', backgroundColor: C.accent },
   estimated: { color: '#2A1A00', backgroundColor: C.warn },
+  projected: { color: '#0A1A2E', backgroundColor: C.trail },
   target: { color: C.muted, fontSize: 11 },
   help: { color: C.sub, fontSize: 12, lineHeight: 17, marginTop: 4 },
 });

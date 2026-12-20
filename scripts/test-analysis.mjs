@@ -78,8 +78,11 @@ for (const [name, b] of [
 ]) {
   const p = analyzeSwing({ frames, fps, width: W, height: H, setup, ball: b });
   assert.equal(p.ballDetected, false, `${name}: marked as no ball`);
-  assert.equal(p.ballMetrics.length, 0, `${name}: no ball numbers`);
-  assert.equal(p.tracer.length, 0, `${name}: no tracer`);
+  assert.ok(p.ballMetrics.every((x) => x.confidence === 'projected'), `${name}: only projected ball numbers`);
+  assert.ok(!p.ballMetrics.some((x) => x.key === 'ballSpeed' || x.key === 'spin'), `${name}: no measured-looking ball numbers`);
+  const carry = p.ballMetrics.find((x) => x.key === 'carry').value;
+  assert.ok(carry > 180 && carry < 330, `${name}: projected carry in range (${carry})`);
+  assert.ok(p.tracer.length > 3, `${name}: projected tracer drawn`);
   assert.ok(p.swingMetrics.find((x) => x.key === 'tempo').value > 2, `${name}: body numbers still there`);
 }
 

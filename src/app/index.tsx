@@ -111,7 +111,10 @@ function SwingRow({ swing }: { swing: SwingRecord }) {
         <View style={styles.stats}>
           <Stat label="Tempo" value={s.tempo ? `${s.tempo.toFixed(1)}:1` : '–'} />
           {s.noBall ? (
-            <Stat label="Ball" value="None" />
+            <>
+              <Stat label="Ball" value="None" />
+              <Stat label="Proj. carry" value={s.carryYd ? `~${Math.round(s.carryYd)}` : '–'} />
+            </>
           ) : (
             <>
               <Stat label="Club" value={s.clubSpeedMph ? `${Math.round(s.clubSpeedMph)}` : '–'} />
