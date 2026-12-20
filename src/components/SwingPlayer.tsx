@@ -139,7 +139,8 @@ export function SwingPlayer({
         style={[styles.stage, { aspectRatio: analysis.width / analysis.height }]}
         onLayout={(e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {/* A <video> on the web ignores left/right/top/bottom, so give it an explicit size or it shows at its own pixel size. */}
-        <VideoView player={player} style={styles.video} contentFit="contain" nativeControls={false} />
+        {/* playsInline keeps an iPhone from opening its own full-screen player, which hides the overlay. */}
+        <VideoView player={player} style={styles.video} contentFit="contain" nativeControls={false} playsInline />
         <Svg style={StyleSheet.absoluteFill} width={box.w} height={box.h} pointerEvents="none">
           {handTrail.length > 1 && (
             <Polyline
