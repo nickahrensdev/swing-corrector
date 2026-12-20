@@ -146,6 +146,10 @@ export type SwingRecord = {
   videoKey: string;
   status: 'pending' | 'analyzed' | 'failed';
   error?: string;
+  /** Set when the swing came from a recorded practice session. */
+  sessionId?: string;
+  /** When the session started (ms), used to group swings on the home screen. */
+  sessionStartedAt?: number;
   /** Short summary shown in the list. */
   summary?: { tempo: number | null; clubSpeedMph: number | null; carryYd: number | null };
 };

@@ -2,7 +2,8 @@
 
 A React Native (Expo) app that records a golf swing with your phone and breaks it down:
 
-- **Record or import** a swing. Prop the phone up, press record, walk to the ball and swing. Several swings in one recording are split up and each one is analyzed on its own.
+- **Record a whole practice session.** Choose *Whole session*, leave the phone recording and keep hitting. The app records in one-minute pieces, finds every swing in each piece, cuts it out and analyzes it on its own while you practice. Swings from a session are grouped together, with previous/next buttons to step through them.
+- **Record or import** a single swing. Several swings in one imported video are also split up and analyzed one by one.
 - **Slow-motion playback** at 1×, ½×, ¼× and 0.1×, frame-by-frame stepping, a scrubber, and jump buttons for address, top, impact and finish.
 - **Stick-figure overlay**: a pose skeleton (MediaPipe Pose, 33 keypoints) drawn on the video, lead side in green and trail side in blue, plus the path your hands take.
 - **Shot tracer** drawn on the video from the ball's position, using a modeled ball flight.
@@ -29,6 +30,14 @@ Every number in the app is tagged **Measured** or **Estimated**.
 
 A single phone camera can't measure club path, face angle, attack angle, spin or curve, so the tracer always flies straight.
 Filming in your phone's slow-motion mode (120 or 240 fps) and importing the clip gives much better timing and a better chance of seeing the ball.
+
+## Session mode notes
+
+- The screen stays awake while recording. Keep the app open until the session finishes analyzing; analyzed swings appear on the home screen as they finish.
+- Pieces with no swing in them are deleted automatically. Pieces with swings are kept so you can replay them, at roughly 60 to 90 MB per minute at 720p. Delete a session from the home screen to free space.
+- Practice swings count as swings too.
+- There is a gap of a fraction of a second between pieces. A swing that lands exactly on a piece boundary can be cut short.
+- On phones the analyzer reads each video straight from disk. If that is not allowed on a device, it falls back to passing the video to the analyzer in chunks, which is slower.
 
 ## Camera setup
 

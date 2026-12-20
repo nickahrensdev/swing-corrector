@@ -61,6 +61,39 @@ export async function deleteSwing(id: string) {
   }
 }
 
+export async function deleteVideo(key: string) {
+  const v = new File(videos, key);
+  if (v.exists) v.delete();
+}
+
+/** Removes every swing of a session and its videos. */
+export async function deleteSession(sessionId: string) {
+  const list = await readJson<SwingRecord[]>(indexFile, []);
+  const gone = list.filter((s) => s.sessionId === sessionId);
+  const rest = list.filter((s) => s.sessionId !== sessionId);
+  await writeJson(indexFile, rest);
+  for (const rec of gone) {
+    const a = new File(analyses, `${rec.id}.json`);
+    if (a.exists) a.delete();
+    if (!rest.some((s) => s.videoKey === rec.videoKey)) await deleteVideo(rec.videoKey);
+  }
+}
+
+/** Folder that holds the app's files, so the analyzer page may read videos from it. */
+export function storageRootUri() {
+  ensure();
+  return root.uri;
+}
+
+/** Writes the analyzer page next to the videos and returns its file URI. */
+export function writeAnalyzerPage(html: string) {
+  ensure();
+  const f = new File(root, 'analyzer.html');
+  if (!f.exists) f.create({ intermediates: true });
+  f.writeSync(html);
+  return f.uri;
+}
+
 export async function saveVideo(input: VideoInput): Promise<string> {
   ensure();
   if (!input.uri) throw new Error('No video to save.');

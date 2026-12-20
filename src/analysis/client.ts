@@ -8,6 +8,8 @@ export type Transport = {
   send(msg: Record<string, unknown>): void;
   /** Hands a stored video to the analyzer page. */
   sendVideo(source: VideoSource, key: string): Promise<void>;
+  /** Fallback when the page cannot read the video file directly: send its bytes. */
+  sendBytes?(source: VideoSource, key: string): Promise<void>;
 };
 
 type Pending = {
@@ -24,6 +26,7 @@ export class AnalyzerClient {
   private readyResolve!: () => void;
   private readyReject!: (e: Error) => void;
   private loadedKey: string | null = null;
+  private loading: { source: VideoSource; key: string } | null = null;
   private loadedInfo: VideoInfo | null = null;
   private seq = 0;
   private queue: Promise<unknown> = Promise.resolve();
@@ -45,6 +48,17 @@ export class AnalyzerClient {
         this.loadedInfo = { duration: m.duration, width: m.width, height: m.height };
         this.loadWaiter?.resolve(this.loadedInfo);
         this.loadWaiter = null;
+        break;
+      case 'need-bytes':
+        if (this.loading && this.transport.sendBytes) {
+          this.transport.sendBytes(this.loading.source, this.loading.key).catch((e) => {
+            this.loadWaiter?.reject(e instanceof Error ? e : new Error(String(e)));
+            this.loadWaiter = null;
+          });
+        } else {
+          this.loadWaiter?.reject(new Error('This video could not be opened for analysis.'));
+          this.loadWaiter = null;
+        }
         break;
       case 'progress':
         this.pending.get(m.id)?.onProgress?.(m.value);
@@ -96,10 +110,16 @@ export class AnalyzerClient {
       const info = new Promise<VideoInfo>((resolve, reject) => {
         this.loadWaiter = { resolve, reject };
       });
-      await this.transport.sendVideo(source, key);
-      const result = await info;
-      this.loadedKey = key;
-      return result;
+      this.loading = { source, key };
+      this.loadedKey = null;
+      try {
+        await this.transport.sendVideo(source, key);
+        const result = await info;
+        this.loadedKey = key;
+        return result;
+      } finally {
+        this.loading = null;
+      }
     });
   }
 

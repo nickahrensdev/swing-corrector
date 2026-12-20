@@ -107,7 +107,11 @@ export default function NewSwing() {
       </Card>
 
       {error && <Text style={{ color: C.bad }}>{error}</Text>}
-      <Button label="Record a swing" onPress={() => router.push('/record')} />
+      <Button label="Record" onPress={() => router.push('/record')} />
+      <Body muted>
+        Choose Whole session on the next screen to leave the camera running while you practice. Each swing is cut out and
+        analyzed on its own while you keep hitting.
+      </Body>
       <Button label="Choose a video" kind="secondary" onPress={() => chooseVideo().catch((e) => setError(String(e?.message ?? e)))} />
     </ScrollView>
   );

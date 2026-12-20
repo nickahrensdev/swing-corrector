@@ -22,6 +22,7 @@ export default function SwingScreen() {
   const [busy, setBusy] = useState<{ text: string; p?: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
+  const [siblings, setSiblings] = useState<{ prev?: string; next?: string }>({});
 
   useEffect(() => {
     let alive = true;
@@ -30,6 +31,11 @@ export default function SwingScreen() {
       if (!alive) return;
       if (!r) return setMissing(true);
       setRec(r);
+      if (r.sessionId) {
+        const same = (await store.listSwings()).filter((x) => x.sessionId === r.sessionId).sort((a, b) => a.createdAt - b.createdAt);
+        const i = same.findIndex((x) => x.id === r.id);
+        if (alive) setSiblings({ prev: same[i - 1]?.id, next: same[i + 1]?.id });
+      }
       try {
         const src = await store.getVideoSource(r.videoKey);
         if (alive) setUri(src.uri);
@@ -108,6 +114,24 @@ export default function SwingScreen() {
         </Card>
       )}
       {error && <Text style={{ color: C.bad }}>{error}</Text>}
+      {(siblings.prev || siblings.next) && (
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button
+            label="◀︎ Previous swing"
+            kind="secondary"
+            style={{ flex: 1 }}
+            disabled={!siblings.prev}
+            onPress={() => siblings.prev && router.replace({ pathname: '/swing/[id]', params: { id: siblings.prev } })}
+          />
+          <Button
+            label="Next swing ▶︎"
+            kind="secondary"
+            style={{ flex: 1 }}
+            disabled={!siblings.next}
+            onPress={() => siblings.next && router.replace({ pathname: '/swing/[id]', params: { id: siblings.next } })}
+          />
+        </View>
+      )}
 
       {analysis && (
         <>

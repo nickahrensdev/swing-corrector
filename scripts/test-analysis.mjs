@@ -70,5 +70,23 @@ assert.ok(a.tracer.length > 3, 'tracer drawn');
 const windows = findSwingWindows(frames.filter((_, i) => i % 6 === 0), 10, W, H, 1.8, dur);
 assert.equal(windows.length, 1, 'one swing found');
 
+// A one-minute session piece with three swings, sampled like the coarse pass (8 fps).
+function frameAt(tSwing) {
+  // Reuse the synthetic swing: map any time to the matching frame of the 5 s clip.
+  const i = Math.max(0, Math.min(frames.length - 1, Math.round(tSwing * fps)));
+  return frames[i].lm;
+}
+const session = [];
+const swingStarts = [8, 27, 46];
+for (let t = 0; t <= 60; t += 1 / 8) {
+  const s0 = swingStarts.find((s) => t >= s && t < s + 5);
+  session.push({ t, lm: frameAt(s0 === undefined ? 0 : t - s0) });
+}
+const found = findSwingWindows(session, 8, W, H, 1.8, 60, false);
+assert.equal(found.length, 3, `three swings found in a session piece, got ${found.length}`);
+found.forEach((w, i) => near(w.peak, swingStarts[i] + 2.1, 0.4, `swing ${i + 1} peak`));
+const idle = session.map((f) => ({ t: f.t, lm: frameAt(0) }));
+assert.equal(findSwingWindows(idle, 8, W, H, 1.8, 60, false).length, 0, 'no swings in an idle piece');
+
 rmSync(out, { recursive: true, force: true });
 console.log('Swing analysis checks passed.');

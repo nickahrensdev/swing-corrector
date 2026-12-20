@@ -23,6 +23,7 @@ export async function importVideo(
   input: VideoInput,
   setup: SwingSetup,
   status: Status,
+  session?: { id: string; startedAt: number; firstNumber: number },
 ): Promise<SwingRecord[]> {
   status('Saving video');
   const videoKey = await store.saveVideo(input);
@@ -31,23 +32,32 @@ export async function importVideo(
   const info = await client.load(source, videoKey);
 
   let windows = [{ start: 0, end: info.duration, peak: info.duration / 2 }];
-  if (info.duration > 7) {
+  // A session piece may hold no swing at all, so always look; a single clip falls back to the whole video.
+  if (info.duration > 7 || session) {
     status('Finding swings', 0);
     const coarse = await client.pose({ start: 0, end: info.duration, fps: 8, mode: 'coarse' }, (p) =>
       status('Finding swings', p),
     );
-    windows = findSwingWindows(coarse.frames, 8, info.width, info.height, setup.heightM, info.duration);
+    windows = findSwingWindows(coarse.frames, 8, info.width, info.height, setup.heightM, info.duration, !session);
+  }
+  if (!windows.length) {
+    await store.deleteVideo(videoKey);
+    return [];
   }
 
   const now = Date.now();
   const records: SwingRecord[] = windows.map((w, i) => ({
     id: newId(),
     createdAt: now + i,
-    title: club(setup.club).name + (windows.length > 1 ? ` (swing ${i + 1} of ${windows.length})` : ''),
+    title: session
+      ? `${club(setup.club).name} · swing ${session.firstNumber + i}`
+      : club(setup.club).name + (windows.length > 1 ? ` (swing ${i + 1} of ${windows.length})` : ''),
     setup,
     clip: { start: w.start, end: w.end },
     videoKey,
     status: 'pending',
+    sessionId: session?.id,
+    sessionStartedAt: session?.startedAt,
   }));
   for (const r of records) await store.saveSwing(r);
   return records;

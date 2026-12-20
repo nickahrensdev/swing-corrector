@@ -6,10 +6,10 @@
  * - Web: loaded into a hidden iframe (srcdoc), messages via postMessage.
  * - iOS/Android: loaded into a hidden WebView, messages via ReactNativeWebView.
  *
- * Messages in (object): {type:'load', blob} | {type:'chunk', data} | {type:'load-chunks', mime}
+ * Messages in (object): {type:'load', blob} | {type:'load-url', url} | {type:'chunk', data} | {type:'load-chunks', mime}
  *   | {type:'pose', id, start, end, fps, mode:'coarse'|'dense'}
  *   | {type:'ball', id, address, impact, fps, roi, expectedR, faceOn, targetSign}
- * Messages out: {type:'ready'} | {type:'loaded', duration, width, height} | {type:'progress', id, value}
+ * Messages out: {type:'ready'} | {type:'loaded', duration, width, height} | {type:'need-bytes'} | {type:'progress', id, value}
  *   | {type:'pose', id, frames, fps} | {type:'ball', id, result} | {type:'error', id, message}
  */
 export const MEDIAPIPE_VERSION = '1.5.0';
@@ -74,16 +74,34 @@ function isDuplicateFrame() {
   return dup;
 }
 
-async function load(blob) {
-  if (currentUrl) URL.revokeObjectURL(currentUrl);
-  currentUrl = URL.createObjectURL(blob);
-  video.src = currentUrl;
+async function openSrc(src) {
+  video.src = src;
   await new Promise((resolve, reject) => {
     video.onloadedmetadata = resolve;
     video.onerror = () => reject(new Error('This video format could not be opened.'));
   });
   try { await video.play(); video.pause(); } catch (e) {}
   await seek(0);
+}
+
+async function load(blob) {
+  if (currentUrl) URL.revokeObjectURL(currentUrl);
+  currentUrl = URL.createObjectURL(blob);
+  await openSrc(currentUrl);
+  send({ type: 'loaded', duration: video.duration, width: video.videoWidth, height: video.videoHeight });
+}
+
+// Phones: read the video file straight from disk. If the browser will not let us
+// read its pixels, ask the app to send the bytes instead.
+async function loadUrl(url) {
+  try {
+    await openSrc(url);
+    tctx.drawImage(video, 0, 0, 32, 32);
+    tctx.getImageData(0, 0, 1, 1);
+  } catch (e) {
+    send({ type: 'need-bytes' });
+    return;
+  }
   send({ type: 'loaded', duration: video.duration, width: video.videoWidth, height: video.videoHeight });
 }
 
@@ -242,6 +260,7 @@ async function handle(m) {
   try {
     if (!m || typeof m !== 'object') return;
     if (m.type === 'load') await load(m.blob);
+    else if (m.type === 'load-url') await loadUrl(m.url);
     else if (m.type === 'chunk') { const bin = atob(m.data); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); chunks.push(u); }
     else if (m.type === 'load-chunks') { const blob = new Blob(chunks, { type: m.mime || 'video/mp4' }); chunks = []; await load(blob); }
     else if (m.type === 'pose') await posePass(m);

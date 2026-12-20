@@ -482,8 +482,9 @@ export function findSwingWindows(
   h: number,
   heightM: number,
   duration: number,
+  wholeClipIfNone = true,
 ): { start: number; end: number; peak: number }[] {
-  if (!frames.length) return [];
+  if (!frames.length) return wholeClipIfNone ? [{ start: 0, end: duration, peak: duration / 2 }] : [];
   const pxPerM = pixelsPerMeter(frames, w, h, heightM);
   const hands = track(frames, midOf(LM.leftWrist, LM.rightWrist, 0.2), w, h, 0);
   const v = speeds(hands, fps, pxPerM);
@@ -498,7 +499,7 @@ export function findSwingWindows(
       } else peaks.push(i);
     }
   }
-  if (!peaks.length) return [{ start: 0, end: duration, peak: duration / 2 }];
+  if (!peaks.length) return wholeClipIfNone ? [{ start: 0, end: duration, peak: duration / 2 }] : [];
   return peaks.map((i) => {
     const t = frames[i].t;
     return { start: Math.max(0, t - 2.6), end: Math.min(duration, t + 2.0), peak: t };

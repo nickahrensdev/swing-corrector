@@ -56,12 +56,26 @@ export async function deleteSwing(id: string) {
   await del('analyses', id);
   if (rec) {
     const rest = await listSwings();
-    if (!rest.some((s) => s.videoKey === rec.videoKey)) {
-      await del('videos', rec.videoKey);
-      const url = urls.get(rec.videoKey);
-      if (url) URL.revokeObjectURL(url);
-      urls.delete(rec.videoKey);
-    }
+    if (!rest.some((s) => s.videoKey === rec.videoKey)) await deleteVideo(rec.videoKey);
+  }
+}
+
+export async function deleteVideo(key: string) {
+  await del('videos', key);
+  const url = urls.get(key);
+  if (url) URL.revokeObjectURL(url);
+  urls.delete(key);
+}
+
+/** Removes every swing of a session and its videos. */
+export async function deleteSession(sessionId: string) {
+  const all = await listSwings();
+  const gone = all.filter((s) => s.sessionId === sessionId);
+  const rest = all.filter((s) => s.sessionId !== sessionId);
+  for (const rec of gone) {
+    await del('swings', rec.id);
+    await del('analyses', rec.id);
+    if (!rest.some((s) => s.videoKey === rec.videoKey)) await deleteVideo(rec.videoKey);
   }
 }
 

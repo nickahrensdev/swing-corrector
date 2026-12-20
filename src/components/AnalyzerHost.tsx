@@ -5,7 +5,7 @@ import { WebView as RNWebView, type WebViewMessageEvent } from 'react-native-web
 
 import { ANALYZER_HTML } from '@/analysis/analyzerHtml';
 import { AnalyzerClient } from '@/analysis/client';
-import { readVideoBase64 } from '@/storage/storage';
+import { readVideoBase64, storageRootUri, writeAnalyzerPage } from '@/storage/storage';
 
 // The library's default type parameter collapses props to `never` with current React types.
 type Props = Record<string, unknown>;
@@ -25,11 +25,16 @@ export function AnalyzerProvider({ children }: { children: ReactNode }) {
       {children}
       <View pointerEvents="none" style={styles.hidden}>
         <AnalyzerWebView
+          // The page lives next to the videos so it is allowed to read them.
+          source={{ uri: PAGE_URI }}
+          allowingReadAccessToURL={storageRootUri()}
+          allowFileAccess
+          allowFileAccessFromFileURLs
+          allowUniversalAccessFromFileURLs
           ref={(el) => {
             holder.current = el;
           }}
           originWhitelist={['*']}
-          source={{ html: ANALYZER_HTML, baseUrl: 'https://localhost/' }}
           javaScriptEnabled
           mediaPlaybackRequiresUserAction={false}
           allowsInlineMediaPlayback
@@ -51,7 +56,11 @@ function createClient(ref: { current: WebViewInstance | null }) {
     send(msg) {
       ref.current?.injectJavaScript(`window.__swingHandle(${JSON.stringify(msg)});true;`);
     },
-    async sendVideo(source, key) {
+    // Read the file straight from disk; large session videos are too big to pass as text.
+    async sendVideo(source) {
+      ref.current?.injectJavaScript(`window.__swingHandle(${JSON.stringify({ type: 'load-url', url: source.uri })});true;`);
+    },
+    async sendBytes(source, key) {
       const b64 = await readVideoBase64(key);
       for (let i = 0; i < b64.length; i += CHUNK) {
         ref.current?.injectJavaScript(`window.__swingHandle({type:'chunk',data:'${b64.slice(i, i + CHUNK)}'});true;`);
@@ -64,6 +73,7 @@ function createClient(ref: { current: WebViewInstance | null }) {
 }
 
 const client = createClient(holder);
+const PAGE_URI = writeAnalyzerPage(ANALYZER_HTML);
 
 export function useAnalyzer(): AnalyzerClient {
   const c = useContext(AnalyzerContext);
